@@ -1107,7 +1107,7 @@ function home(){
   $('app').innerHTML=`<div class="cover"><div><h1>旅行拼圖</h1>
    <p class="hand" style="font-size:20px;margin:10px 0">你是旅遊規劃師。在營業時間、交通、預算、體力和天氣之間，幫客人排出完美的台南一日遊。</p>
    <p class="meta">已收集 <b style="color:var(--stamp)">${total}</b> / ${LEVELS.length*3} 枚印章</p></div><div class="fig">${mapHTML(null)}</div></div>
-   <h2 style="margin:26px 0 0">旅行車票遊戲</h2><p class="meta" style="margin:4px 0 0">在營業時間、交通、預算、體力和天氣之間排出完美行程，每關最多收集 3 枚印章。</p>
+   <h2 style="margin:26px 0 0">旅行車票</h2><p class="meta" style="margin:4px 0 0">在營業時間、交通、預算、體力和天氣之間排出完美行程，每關最多收集 3 枚印章。</p>
    ${[['台南篇',LEVELS.filter(l=>!l.chapter)],['北九州篇',LEVELS.filter(l=>l.chapter==='北九州篇')]].map(([ch,ls])=>`<h3 class="subch">${ch}<span class="sm">${ls.length} 關</span></h3><div class="levels" style="margin-top:12px">${ls.map(l=>{const i=LEVELS.indexOf(l);return `<button class="ticket" data-lv="${i}" style="--z:${LVC[i]};--r:${i%2?.6:-.6}deg">
     <div><span class="route">${from[i]} ${ico('m-'+icn[i])} ${to[i]}</span><h3>${l.title}</h3><span class="sm">新機制：${l.mech}</span>${stamps(best[l.id]||0,34)}</div>
     <div><span><span class="sm">第</span><br><span class="no">${l.no||l.id}</span><br><span class="sm">關</span></span></div></button>`}).join('')}</div>`).join('')}
