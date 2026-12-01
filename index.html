@@ -35,7 +35,8 @@ h1 input:focus{outline:2px dashed var(--stamp);outline-offset:3px}
 .days button[aria-pressed=true]{background:var(--stamp);border-color:var(--stamp);color:#fff;font-weight:700;transform:rotate(-1.5deg)}
 .btn.primary{background:var(--stamp);border-color:var(--stamp);color:#fff;font-weight:700}
 .btn:focus-visible,.days button:focus-visible,.chip:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #3f7fb3;outline-offset:2px}
-.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.toolbar{margin:2px 0 10px}#printArea{display:none}
+@media print{body>*:not(#printArea){display:none!important}#printArea{display:block!important;color:#000;background:#fff;font:12pt 'Noto Sans TC',sans-serif}#printArea h1{font-size:18pt;margin:0 0 4pt}#printArea h2{font-size:14pt;margin:14pt 0 4pt;break-after:avoid}#printArea table{width:100%;border-collapse:collapse;break-inside:auto}#printArea th,#printArea td{border-bottom:1px solid #bbb;padding:4pt 6pt;text-align:left;vertical-align:top}#printArea tr{break-inside:avoid}#printArea .meta{color:#555;font-size:10pt}@page{margin:14mm}}
 .card{background:#fffdf6;border:1.5px solid var(--line);border-radius:14px;padding:12px;margin:10px 0;box-shadow:0 2px 0 #0000000d}
 .search{display:flex;gap:6px}
 .search input{flex:1;font:16px "Noto Sans TC";padding:9px 12px;border-radius:10px;border:1.5px solid #d9c7a0;background:#fff;min-height:44px}
@@ -161,16 +162,17 @@ ol.tt .mv{grid-column:2;color:var(--mute);font-size:13px}
    <label for="start">出發時間</label><input type="time" id="start" value="09:00">
    <label for="defmode">預設交通</label>
    <select id="defmode"></select>
+  </div>
+  <div class="row toolbar">
+   <button class="btn primary" id="confirm" type="button">確定行程・看路線圖</button>
    <button class="btn" id="fit" type="button">看整天路線</button>
+   <button class="btn" id="exp" type="button">複製行程</button>
+   <label class="btn" for="imp" style="display:inline-flex;align-items:center">匯入行程<input id="imp" type="file" accept="application/json,.json" hidden></label>
+   <button class="btn" id="pdf" type="button">匯出 PDF</button>
+   <button class="btn" id="clr" type="button">清空這一天</button>
   </div>
   <div class="sum" id="sum"></div>
   <ol class="stops" id="stops"></ol>
-  <div class="row" style="margin-top:14px">
-   <button class="btn primary" id="confirm" type="button">確定行程・看路線圖</button>
-   <button class="btn" id="exp" type="button">複製行程</button>
-   <label class="btn" for="imp" style="display:inline-flex;align-items:center">匯入行程<input id="imp" type="file" accept="application/json,.json" hidden></label>
-   <button class="btn" id="clr" type="button">清空這一天</button>
-  </div>
   </div>
   <div id="tripView" hidden>
    <div class="row"><button class="btn" id="backEdit" type="button">← 回到編輯</button><span class="sub" id="tvsum" style="margin:0"></span></div>
@@ -694,6 +696,24 @@ function tripFocus(i,fromMap){if(!TV)return;const s=TV.st[i];if(!s)return;
 $('confirm').addEventListener('click',async()=>{const st=day().stops;if(st.length<2){toast('至少要有兩個點位才能看路線圖');return}$('confirm').disabled=true;$('confirm').textContent='計算路線中…';
   const R=await computeDay();$('confirm').disabled=false;$('confirm').textContent='確定行程・看路線圖';if(R.err){toast(R.err);return}S.view='trip';save();sel=null;
   markers.forEach(m=>m.remove());markers.clear();render(true)});
+// ---------- 匯出 PDF：整理所有天數的行程表，交給瀏覽器的「列印 → 另存為 PDF」 ----------
+$('pdf').addEventListener('click',async()=>{const b=$('pdf');b.disabled=true;b.textContent='整理中…';
+  try{let h=`<h1>${esc(S.title||'我的行程')}</h1><p class="meta">共 ${S.days.length} 天・匯出時間 ${new Date().toLocaleString('zh-TW',{hour12:false})}</p>`;
+   for(let di=0;di<S.days.length;di++){const d=S.days[di],st=d.stops||[];h+=`<h2>第 ${di+1} 天</h2>`;
+    if(!st.length){h+='<p class="meta">這一天還沒有點位。</p>';continue}
+    const legs=await Promise.all(st.slice(0,-1).map((s,i)=>route(s,st[i+1],s.mode||d.mode||'walk').catch(()=>null)));
+    let t=toMin(d.start),tot=0,dist=0;let rows='';
+    st.forEach((s,i)=>{const arr=t,dep=arr+(+s.stay||0);const L=legs[i],m=s.mode||d.mode||'walk';
+     const nxt=i<st.length-1?(L?`${MODES[m].n} ${dur(L.sec)}・${km(L.m)}`:`${MODES[m].n}（路線算不出）`):'—';
+     rows+=`<tr><td>${hhmm(arr)}</td><td><b>${esc(s.name)}</b></td><td>${(+s.stay||0)?dur((+s.stay)*60):'—'}</td><td>${hhmm(dep)}</td><td>${nxt}</td></tr>`;
+     t=dep+(L?L.sec/60:0);if(L){tot+=L.sec;dist+=L.m}});
+    h+=`<p class="meta">出發 ${hhmm(toMin(d.start))}・結束約 ${hhmm(t)}・${st.length} 站・移動共 ${dur(tot||60)}（${km(dist)}）</p><table><thead><tr><th>抵達</th><th>地點</th><th>停留</th><th>離開</th><th>前往下一站</th></tr></thead><tbody>${rows}</tbody></table>`}
+   h+=`<p class="meta" style="margin-top:12pt">車程為估計值，以實際路況為準。</p>`;
+   let pa=document.getElementById('printArea');if(!pa){pa=document.createElement('div');pa.id='printArea';document.body.appendChild(pa)}pa.innerHTML=h;
+   const old=document.title;document.title=(S.title||'行程')+'_行程表';
+   try{window.print()}catch(e){toast('這個畫面無法列印，請用一般瀏覽器開啟後再匯出')}
+   setTimeout(()=>{document.title=old},1000);toast('在列印視窗選「另存為 PDF」即可存檔')}
+  catch(e){toast('匯出失敗：'+(e.message||e))}finally{b.disabled=false;b.textContent='匯出 PDF'}});
 $('backEdit').addEventListener('click',()=>{stopPlay();moverOff();S.view='edit';save();markers.forEach(m=>m.remove());markers.clear();render(false)});
 $('play').addEventListener('click',togglePlay);$('mplay').addEventListener('click',togglePlay);
 ['slower','mslower'].forEach(id=>$(id).addEventListener('click',()=>setSpeed(-1)));['faster','mfaster'].forEach(id=>$(id).addEventListener('click',()=>setSpeed(1)));
