@@ -628,7 +628,7 @@ async function playDay(){
   document.querySelectorAll('#strip .sleg.on').forEach(g=>g.classList.remove('on'));
   if(ok){setNow(`<b>${hhmm(TV.end)}</b>　第 ${S.cur+1} 天行程結束！`);await psleep(reduce?0:900);if(!play.stop&&!play.focus)fitDay()}
   else{moverOff();const g=document.getElementById('stripme');if(g)g.innerHTML=''}
-  play={on:false,paused:false,stop:false,focus:false};playUI()}
+  const j=play.jumpTo;play={on:false,paused:false,stop:false,focus:false};playUI();if(j!=null)tripFocus(j)}
 function stopPlay(){if(play.on){play.stop=true;play.paused=false}}
 function togglePlay(){if(!play.on){playDay();return}
   if(play.paused&&play.focus){play.focus=false;markSel(-1);if(play.cam)cam(play.cam);if(play.nowH){$('playnow').innerHTML=play.nowH;$('mnow').innerHTML=play.nowH}}
@@ -636,10 +636,12 @@ function togglePlay(){if(!play.on){playDay();return}
 function setSpeed(dir){const i=Math.max(0,Math.min(SPEEDS.length-1,SPEEDS.indexOf(pSpeed)+dir));pSpeed=SPEEDS[i];
   ['speed','mspeed'].forEach(id=>$(id).textContent=pSpeed+'×');['slower','mslower'].forEach(id=>$(id).disabled=i===0);['faster','mfaster'].forEach(id=>$(id).disabled=i===SPEEDS.length-1);toast('播放速度 '+pSpeed+'×')}
 function tripFocus(i,fromMap){if(!TV)return;const s=TV.st[i];if(!s)return;
-  if(play.on){play.paused=true;play.focus=true}else selStart=i;playUI();markSel(i);
+  // 播放中點站：停止目前的播放，地圖回到這一站，之後按播放就從這一站開始
+  if(play.on){play.jumpTo=i;play.stop=true;play.paused=false;play.focus=true;return}
+  selStart=i<TV.st.length-1?i:null;playUI();markSel(i);
   if(mapOK)map.easeTo({center:[s.lng,s.lat],zoom:Math.max(16,map.getZoom()),duration:reduce?0:600});
-  const h=`<b>${hhmm(TV.arr[i])}</b>　${esc(s.name)}${(+s.stay||0)?`・停留到 ${hhmm(TV.dep[i])}`:''}${play.on?'（已暫停，按繼續播放接著走）':''}`;$('playnow').innerHTML=h;$('mnow').innerHTML=h;$('mnow').hidden=false;
-  if(!play.on)moverAt([s.lng,s.lat],'walk',0,0,false,`${hhmm(TV.arr[i]).slice(0,5)} ${shortN(s.name,8)}`);
+  const h=`<b>${hhmm(TV.arr[i])}</b>　${esc(s.name)}${(+s.stay||0)?`・停留到 ${hhmm(TV.dep[i])}`:''}${i<TV.st.length-1?'・按播放從這一站開始':''}`;$('playnow').innerHTML=h;$('mnow').innerHTML=h;$('mnow').hidden=false;
+  moverAt([s.lng,s.lat],'walk',0,0,false,`${hhmm(TV.arr[i]).slice(0,5)} ${shortN(s.name,8)}`);
   if(fromMap&&!matchMedia('(max-width: 820px)').matches){const n=document.querySelector(`#strip .snode[data-i="${i}"]`);if(n)n.scrollIntoView({behavior:reduce?'auto':'smooth',block:'nearest'})}
   if(!fromMap&&matchMedia('(max-width: 820px)').matches)window.scrollTo({top:0,behavior:reduce?'auto':'smooth'})}
 $('confirm').addEventListener('click',async()=>{const st=day().stops;if(st.length<2){toast('至少要有兩個點位才能看路線圖');return}$('confirm').disabled=true;$('confirm').textContent='計算路線中…';
