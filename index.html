@@ -207,31 +207,40 @@ const REMOTE='https://woeijyh-maker.github.io/tainan-trip-planner/';
 const get=async f=>{const tag=document.getElementById('md:'+f);if(tag)return JSON.parse(tag.textContent);if(window.__MAPDATA&&window.__MAPDATA[f])return window.__MAPDATA[f];
   try{const r=await fetch(f);if(r.ok)return await r.json()}catch(e){}
   const r=await fetch(REMOTE+f);if(!r.ok)throw new Error(f+' '+r.status);return r.json()};
-const pin=(x,y)=>{for(const g of BASE.tn){let c=false;for(let i=0,j=g.length-2;i<g.length;j=i,i+=2){const yi=g[i+1],yj=g[j+1];if((yi>y)!==(yj>y)&&x<(g[j]-g[i])*(y-yi)/(yj-yi)+g[i])c=!c}if(c)return true}return false};
-function ingest(M){const o=M.o,nm=i=>i>=0?M.names[i]:null,st={};for(const k of ['major','minor','water','waterL','ways','waysL','bld'])st[k]=BASE[k].length;
-  for(const k of ['major','minor'])for(const [c,n,a] of M[k]||[]){const g=decLine(a,o);BASE[k].push({c,n:nm(n),g,b:bboxOf(g)})}
+const pin=(x,y)=>{for(let k=0;k<BASE.tn.length;k++){const g=BASE.tn[k],bb=BASE.tnB&&BASE.tnB[k];if(bb&&(x<bb[0]||x>bb[2]||y<bb[1]||y>bb[3]))continue;let c=false;for(let i=0,j=g.length-2;i<g.length;j=i,i+=2){const yi=g[i+1],yj=g[j+1];if((yi>y)!==(yj>y)&&x<(g[j]-g[i])*(y-yi)/(yj-yi)+g[i])c=!c}if(c)return true}return false};
+// 把一個縣市的資料加進地圖：分成很多小段做，每段約 6 毫秒就讓瀏覽器喘口氣，移動地圖時不會卡住
+async function ingest(M,sliced){const o=M.o,nm=i=>i>=0?M.names[i]:null;let t=performance.now();
+  const G=(layer,f)=>{const Gr=BASE.grid[layer]=BASE.grid[layer]||{},i=BASE[layer].length;BASE[layer].push(f);const b=f.b;
+    for(let gx=Math.floor(b[0]/CELL);gx<=Math.floor(b[2]/CELL);gx++)for(let gy=Math.floor(b[1]/CELL);gy<=Math.floor(b[3]/CELL);gy++){const k=gx+','+gy;(Gr[k]=Gr[k]||[]).push(i)}};
+  const tick=async()=>{if(sliced&&performance.now()-t>6){await new Promise(r=>setTimeout(r,0));t=performance.now()}};
+  for(const k of ['major','minor'])for(const [c,n,a] of M[k]||[]){const g=decLine(a,o);G(k,{c,n:nm(n),g,b:bboxOf(g)});await tick()}
   // 水域、河川另外存一份「大的」，地圖拉遠時只畫大的（魚塭等小水塘在拉遠時看不見，卻很花時間）
-  for(const a of M.water||[]){const g=decLine(a,o),b=bboxOf(g),f={g,b,sz:Math.max(b[2]-b[0],b[3]-b[1])};BASE.water.push(f);if(f.sz>=400)BASE.waterL.push(f)}
-  for(const [c,n,a] of M.ways||[]){const g=decLine(a,o),b=bboxOf(g),f={c,n:nm(n),g,b,sz:Math.max(b[2]-b[0],b[3]-b[1])};BASE.ways.push(f);if(c===0||f.sz>=1500)BASE.waysL.push(f)}
-  for(const a of M.bld||[]){const g=decLine(a,o);BASE.bld.push({g,b:bboxOf(g)})}
-  for(const [c,n,x,y] of M.places||[]){const [wx,wy]=W2(o[0]+x/1e5,o[1]+y/1e5);if(pin(wx,wy))BASE.places.push({c,n:M.names[n],x:wx,y:wy})}
-  for(const [n,x,y,c] of M.pois||[]){const [wx,wy]=W2(o[0]+x/1e5,o[1]+y/1e5);if(pin(wx,wy))BASE.pois.push({n:M.names[n],x:wx,y:wy,c:M.pcls[c]})}
-  for(const k in st)addIdx(k,st[k])}
+  for(const a of M.water||[]){const g=decLine(a,o),b=bboxOf(g),f={g,b,sz:Math.max(b[2]-b[0],b[3]-b[1])};G('water',f);if(f.sz>=400)G('waterL',f);await tick()}
+  for(const [c,n,a] of M.ways||[]){const g=decLine(a,o),b=bboxOf(g),f={c,n:nm(n),g,b,sz:Math.max(b[2]-b[0],b[3]-b[1])};G('ways',f);if(c===0||f.sz>=1500)G('waysL',f);await tick()}
+  for(const a of M.bld||[]){const g=decLine(a,o);G('bld',{g,b:bboxOf(g)});await tick()}
+  for(const [c,n,x,y] of M.places||[]){const [wx,wy]=W2(o[0]+x/1e5,o[1]+y/1e5);if(pin(wx,wy))BASE.places.push({c,n:M.names[n],x:wx,y:wy});await tick()}
+  for(const [n,x,y,c] of M.pois||[]){const [wx,wy]=W2(o[0]+x/1e5,o[1]+y/1e5);if(pin(wx,wy))BASE.pois.push({n:M.names[n],x:wx,y:wy,c:M.pcls[c]});await tick()}}
 async function loadData(onDone){
   try{const LD=await get('tw_land.json');const ring=r=>{const g=new Float32Array(r.length*2);r.forEach(([lon,lat],i)=>{const [x,y]=W2(lon,lat);g[2*i]=x;g[2*i+1]=y});return g};
     const rg={},big={};LD.rg.forEach(([n,r])=>{const g=ring(r);BASE.tn.push(g);const b=bboxOf(g);(rg[n]=rg[n]||[]).push(b);const a=(b[2]-b[0])*(b[3]-b[1]);if(!big[n]||a>big[n].a)big[n]={a,g}});
     BASE.cn=Object.entries(big).map(([n,{g}])=>{let x=0,y=0;const k=g.length/2;for(let i=0;i<g.length;i+=2){x+=g[i];y+=g[i+1]}return{n:n.replace(/^台/,'臺').replace('桃園縣','桃園市'),x:x/k,y:y/k}});
     const ub=bbs=>bbs.reduce((u,b)=>[Math.min(u[0],b[0]),Math.min(u[1],b[1]),Math.max(u[2],b[2]),Math.max(u[3],b[3])],[1e9,1e9,-1e9,-1e9]);
-    BASE.tnb=ub(Object.values(rg).flat());
+    BASE.tnb=ub(Object.values(rg).flat());BASE.tnB=BASE.tn.map(bboxOf);
     BASE.regions=(LD.reg||[]).map(([f,[a,b,c,d]])=>{const [x0,y1]=W2(a,b),[x1,y0]=W2(c,d);return{f,b:[x0,y0,x1,y1],st:0}});
     const nbs={};LD.nb.forEach(([n,r])=>{const g=ring(r);(nbs[n]=nbs[n]||[]).push({g,b:bboxOf(g)})});BASE.nb=nbs;
-    const M=await get('tainan_main.json');ingest(M);BASE.ready=true;onDone&&onDone();
-    const m2=await get('tainan_minor.json');ingest({o:M.o,names:M.names,minor:m2.minor});onDone&&onDone();
-    const bd=await get('tainan_bld.json');ingest({o:M.o,names:M.names,bld:bd.bld});onDone&&onDone();
+    const M=await get('tainan_main.json');await ingest(M);BASE.ready=true;onDone&&onDone();
+    const m2=await get('tainan_minor.json');await ingest({o:M.o,names:M.names,minor:m2.minor},true);onDone&&onDone();
+    const bd=await get('tainan_bld.json');await ingest({o:M.o,names:M.names,bld:bd.bld},true);onDone&&onDone();
   }catch(e){console.warn(e);onDone&&onDone(e)}}
 // 台南以外各縣市的街道資料，放大到一定程度、地圖移過去時才下載
-function needRegions(v,z,cb){if(z<10)return;for(const r of BASE.regions){if(r.st)continue;const b=r.b;if(b[2]<v[0]||b[0]>v[2]||b[3]<v[1]||b[1]>v[3])continue;
-  r.st=1;get(r.f).then(M=>{ingest(M);r.st=2;cb()}).catch(e=>{console.warn(e);r.st=3;cb()})}}
+// 一次只處理一個縣市；畫面內的先下載，附近（畫面外半個畫面寬內）的在地圖停下來時預先下載
+let regBusy=false,preT=0;const Q=[];
+function needRegions(v,z,cb){if(z<10)return;const hit=(b,m)=>!(b[2]<v[0]-m||b[0]>v[2]+m||b[3]<v[1]-m||b[1]>v[3]+m);
+  const now=BASE.regions.filter(r=>!r.st&&hit(r.b,0));const pad=Math.max(v[2]-v[0],v[3]-v[1])*0.6;
+  const run=()=>{if(regBusy)return;const r=Q.shift();if(!r)return;if(r.st!==0.5){run();return}regBusy=true;r.st=1;
+    get(r.f).then(M=>ingest(M,true)).then(()=>{r.st=2}).catch(e=>{console.warn(e);r.st=3}).finally(()=>{regBusy=false;cb();run()})};
+  now.forEach(r=>{r.st=0.5;Q.unshift(r)});if(now.length){run();return}
+  clearTimeout(preT);preT=setTimeout(()=>{const near=BASE.regions.filter(r=>!r.st&&hit(r.b,pad));near.forEach(r=>{r.st=0.5;Q.push(r)});run()},700)}
 // 道路樣式：[縮放 15 時的寬度(px), 內色, 最小顯示縮放]
 const RS={0:[10,'#ffe2a0',8],1:[9,'#ffe7a8',9],2:[7.5,'#fffaf0',10],3:[6.5,'#fffaf0',11],4:[5.5,'#fffaf0',12],5:[4,'#fffaf0',13],6:[3.6,'#fffaf0',13.6],7:[2.4,'#f7eedc',15]};
 class LngLatBounds{constructor(){this.a=[Infinity,Infinity];this.b=[-Infinity,-Infinity]}extend(p){const [x,y]=Array.isArray(p)?p:[p.lng,p.lat];this.a=[Math.min(this.a[0],x),Math.min(this.a[1],y)];this.b=[Math.max(this.b[0],x),Math.max(this.b[1],y)];return this}}
@@ -240,7 +249,7 @@ class Map{
  constructor(o){this.el=typeof o.container==='string'?document.getElementById(o.container):o.container;this.h={};this.min=o.minZoom||9;this.max=o.maxZoom||19;
   const [x,y]=W2(...o.center);this.cx=x;this.cy=y;this.z=o.zoom||14;this.mk=new Set();this.anim=null;
   this.el.innerHTML='';this.el.style.overflow='hidden';this.el.style.touchAction='none';
-  this.cv=document.createElement('canvas');this.cv.style.cssText='position:absolute;inset:0;width:100%;height:100%;display:block';this.el.appendChild(this.cv);this.ctx=this.cv.getContext('2d');
+  this.cv=document.createElement('canvas');this.cv.style.cssText='position:absolute;inset:0;width:100%;height:100%;display:block';this.el.style.background='#e9dfc6';this.el.style.overflow='hidden';this.el.appendChild(this.cv);this.ctx=this.cv.getContext('2d');
   this.svg=document.createElementNS(NS,'svg');this.svg.setAttribute('width','100%');this.svg.setAttribute('height','100%');this.svg.style.cssText='position:absolute;inset:0;display:block';
   this.svg.innerHTML=`<g id="sv-w"></g><g id="sv-route"></g>`;this.el.appendChild(this.svg);this.w=this.svg.querySelector('#sv-w');this.gr=this.svg.querySelector('#sv-route');
   this.ov=document.createElement('div');this.ov.style.cssText='position:absolute;inset:0;pointer-events:none';this.el.appendChild(this.ov);
@@ -272,12 +281,11 @@ class Map{
     // 移動中先把上一張畫好的地圖平移、縮放顯示（很快），停下來後再完整重畫
     if(this.snap&&(performance.now()-this.lastFull<400||this.fullMs>30))this._blit();else this._paint()});
   clearTimeout(this.fullT);this.fullT=setTimeout(()=>{if(this.raf){cancelAnimationFrame(this.raf);this.raf=0}this._paint()},120)}
- _blit(){const S=this.snap,cv=this.cv,ctx=this.ctx,W=this.el.clientWidth,H=this.el.clientHeight,d=S.dpr;if(cv.width!==S.c.width||cv.height!==S.c.height){this._paint();return}
-  const s=sOf(this.z),k=s/S.s;ctx.setTransform(1,0,0,1,0,0);ctx.fillStyle='#e9dfc6';ctx.fillRect(0,0,cv.width,cv.height);
-  ctx.setTransform(k,0,0,k,d*(W/2-k*W/2+(S.cx-this.cx)*s),d*(H/2-k*H/2+(S.cy-this.cy)*s));ctx.drawImage(S.c,0,0)}
- _paint(){const t0=performance.now();this._full();this.lastFull=performance.now();this.fullMs=this.lastFull-t0;const cv=this.cv;
-  if(BASE.ready){const S=this.snap||(this.snap={c:document.createElement('canvas')});if(S.c.width!==cv.width||S.c.height!==cv.height){S.c.width=cv.width;S.c.height=cv.height}
-   S.c.getContext('2d').drawImage(cv,0,0);S.cx=this.cx;S.cy=this.cy;S.s=sOf(this.z);S.dpr=Math.min(2,window.devicePixelRatio||1)}else this.snap=null}
+ // 移動中：不重畫，只用 CSS 把上一張畫好的地圖平移、縮放（交給顯示卡，幾乎不花時間）
+ _blit(){const S=this.snap,W=this.el.clientWidth,H=this.el.clientHeight;const s=sOf(this.z),k=s/S.s;
+  const tx=W/2-k*W/2+(S.cx-this.cx)*s,ty=H/2-k*H/2+(S.cy-this.cy)*s;this.cv.style.transformOrigin='0 0';this.cv.style.transform=`translate(${tx.toFixed(1)}px,${ty.toFixed(1)}px) scale(${k.toFixed(5)})`}
+ _paint(){const t0=performance.now();this.cv.style.transform='';this._full();this.lastFull=performance.now();this.fullMs=this.lastFull-t0;
+  this.snap=BASE.ready?{cx:this.cx,cy:this.cy,s:sOf(this.z)}:null}
  _full(){const cv=this.cv,ctx=this.ctx,dpr=Math.min(2,window.devicePixelRatio||1),W=this.el.clientWidth,H=this.el.clientHeight;if(!W||!H)return;
   if(cv.width!==Math.round(W*dpr)||cv.height!==Math.round(H*dpr)){cv.width=Math.round(W*dpr);cv.height=Math.round(H*dpr)}
   const s=sOf(this.z),z=this.z;ctx.setTransform(1,0,0,1,0,0);ctx.fillStyle='#f2e5c6';ctx.fillRect(0,0,cv.width,cv.height);
@@ -318,7 +326,7 @@ class Map{
     const [x0,y0]=P(f.g[bi],f.g[bi+1]),[x1,y1]=P(f.g[bi+2],f.g[bi+3]);const mx=(x0+x1)/2,my=(y0+y1)/2;if(mx<0||my<0||mx>W||my>H)continue;
     const k=n+Math.round(mx/220)+','+Math.round(my/220);if(done[k])continue;if(hit(mx-tw/2,my-7,tw,14))continue;done[k]=1;let a=Math.atan2(y1-y0,x1-x0);if(a>Math.PI/2)a-=Math.PI;if(a<-Math.PI/2)a+=Math.PI;
     ctx.save();ctx.translate(mx,my);ctx.rotate(a);ctx.fillStyle='#6b5a48';halo(n,0,0);ctx.restore()}}
-  {const vis=r=>{const b=r.b;return !(b[2]<v[0]||b[0]>v[2]||b[3]<v[1]||b[1]>v[3])};const ld=BASE.regions.some(r=>r.st===1&&vis(r)),bad=BASE.regions.some(r=>r.st===3&&vis(r));
+  {const vis=r=>{const b=r.b;return !(b[2]<v[0]||b[0]>v[2]||b[3]<v[1]||b[1]>v[3])};const ld=BASE.regions.some(r=>(r.st===1||r.st===0.5)&&vis(r)),bad=BASE.regions.some(r=>r.st===3&&vis(r));
    if(ld||bad){const t=ld?'這一帶的街道資料下載中…':'這一帶的街道需要網路才能顯示';ctx.font="600 13px 'Noto Sans TC'";const w=ctx.measureText(t).width+24;ctx.fillStyle='rgba(255,250,240,.92)';ctx.fillRect(W/2-w/2,H-40,w,26);ctx.fillStyle='#6b5a48';ctx.fillText(t,W/2,H-27)}}
   if(z>=15.6){ctx.font="500 11.5px 'Noto Sans TC'";for(const p of BASE.pois){const [x,y]=P(p.x,p.y);if(x<0||y<0||x>W||y>H)continue;const w=ctx.measureText(p.n).width;if(hit(x-w/2,y+2,w,13))continue;
     ctx.fillStyle=p.c==='place_of_worship'?'#b5523b':'#8a5a3a';ctx.beginPath();ctx.arc(x,y-4,3.2,0,7);ctx.fill();halo(p.n,x,y+9);
