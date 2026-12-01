@@ -241,7 +241,7 @@ class Map{
   this.el.innerHTML='';this.el.style.overflow='hidden';this.el.style.touchAction='none';
   this.cv=document.createElement('canvas');this.cv.style.cssText='position:absolute;inset:0;width:100%;height:100%;display:block';this.el.appendChild(this.cv);this.ctx=this.cv.getContext('2d');
   this.svg=document.createElementNS(NS,'svg');this.svg.setAttribute('width','100%');this.svg.setAttribute('height','100%');this.svg.style.cssText='position:absolute;inset:0;display:block';
-  this.svg.innerHTML=`<g id="sv-w"><g id="sv-route"></g></g>`;this.el.appendChild(this.svg);this.w=this.svg.querySelector('#sv-w');this.gr=this.svg.querySelector('#sv-route');
+  this.svg.innerHTML=`<g id="sv-w"></g><g id="sv-route"></g>`;this.el.appendChild(this.svg);this.w=this.svg.querySelector('#sv-w');this.gr=this.svg.querySelector('#sv-route');
   this.ov=document.createElement('div');this.ov.style.cssText='position:absolute;inset:0;pointer-events:none';this.el.appendChild(this.ov);
   this.ro=new ResizeObserver(()=>this._draw());this.ro.observe(this.el);this._pan();loadData(()=>this._draw());
   setTimeout(()=>{this._draw();(this.h.load||[]).forEach(f=>f())},0)}
@@ -267,7 +267,7 @@ class Map{
    this.cx=a.x+(tx-a.x)*e;this.cy=a.y+(ty-a.y)*e;this.z=a.z+(tz-a.z)*e;this._draw();if(k<1)this.anim=requestAnimationFrame(st)};this.anim=requestAnimationFrame(st)}
  _draw(){if(BASE.tnb){const b=BASE.tnb,m=3000;this.cx=Math.max(b[0]-m,Math.min(b[2]+m,this.cx));this.cy=Math.max(b[1]-m,Math.min(b[3]+m,this.cy))}clearTimeout(this.idleT);this.idleT=setTimeout(()=>(this.h.idle||[]).forEach(f=>f({center:L2(this.cx,this.cy),zoom:this.z})),900);
   const s=sOf(this.z),W=this.el.clientWidth,H=this.el.clientHeight;this.w.setAttribute('transform',`matrix(${s},0,0,${s},${W/2-this.cx*s},${H/2-this.cy*s})`);
-  this.mk.forEach(m=>m._pos());if(this.pop)this.pop._pos();if(!this.raf)this.raf=requestAnimationFrame(()=>{this.raf=0;this._paint()})}
+  this._drawRoute();this.mk.forEach(m=>m._pos());if(this.pop)this.pop._pos();if(!this.raf)this.raf=requestAnimationFrame(()=>{this.raf=0;this._paint()})}
  _paint(){const cv=this.cv,ctx=this.ctx,dpr=Math.min(2,window.devicePixelRatio||1),W=this.el.clientWidth,H=this.el.clientHeight;if(!W||!H)return;
   if(cv.width!==Math.round(W*dpr)||cv.height!==Math.round(H*dpr)){cv.width=Math.round(W*dpr);cv.height=Math.round(H*dpr)}
   const s=sOf(this.z),z=this.z;ctx.setTransform(1,0,0,1,0,0);ctx.fillStyle='#f2e5c6';ctx.fillRect(0,0,cv.width,cv.height);
@@ -314,9 +314,12 @@ class Map{
     ctx.fillStyle=p.c==='place_of_worship'?'#b5523b':'#8a5a3a';ctx.beginPath();ctx.arc(x,y-4,3.2,0,7);ctx.fill();halo(p.n,x,y+9);
     this.labs.push({x0:x-w/2-8,y0:y-12,x1:x+w/2+8,y1:y+19,n:p.n,ll:L2(p.x,p.y)})}}
  }
- _drawRoute(){const pt=([lng,lat])=>W2(lng,lat).map(v=>v.toFixed(1)).join(' ');const col={walk:'#3f7fb3',bike:'#5f8a3c',bus:'#c28a2c'};
-  this.gr.innerHTML=(this.fc&&this.fc.features||[]).map(f=>{const d='M'+f.geometry.coordinates.map(pt).join('L');const c=col[f.properties&&f.properties.mode]||'#c84a36';
-   return `<path d="${d}" fill="none" stroke="#fff" stroke-width="9" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" opacity=".9"/><path d="${d}" fill="none" stroke="${c}" stroke-width="4.5" stroke-dasharray="9 6" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>`}).join('')}
+ // 路線用螢幕座標畫（每次移動地圖都重算），避免長距離路線在縮放比例很小時被瀏覽器略過
+ _drawRoute(){const W=this.el.clientWidth,H=this.el.clientHeight,s=sOf(this.z),cx=this.cx,cy=this.cy;const col={walk:'#3f7fb3',bike:'#5f8a3c',bus:'#c28a2c'};
+  this.gr.innerHTML=(this.fc&&this.fc.features||[]).map(f=>{let d='',lx=1e9,ly=1e9;const C=f.geometry.coordinates;
+   C.forEach(([lng,lat],i)=>{const [wx,wy]=W2(lng,lat),x=(wx-cx)*s+W/2,y=(wy-cy)*s+H/2;if(i&&i<C.length-1&&Math.abs(x-lx)<1&&Math.abs(y-ly)<1)return;d+=(d?'L':'M')+x.toFixed(1)+' '+y.toFixed(1);lx=x;ly=y});
+   if(!d)return'';const c=col[f.properties&&f.properties.mode]||'#c84a36';
+   return `<path d="${d}" fill="none" stroke="#fff" stroke-width="9" stroke-linecap="round" stroke-linejoin="round" opacity=".9"/><path d="${d}" fill="none" stroke="${c}" stroke-width="4.5" stroke-dasharray="9 6" stroke-linecap="round" stroke-linejoin="round"/>`}).join('')}
  async loadBase(){}
  async addArea(){return false}
  _pan(){const el=this.el,ptr=new globalThis.Map();let last=null,pinch=null,tap=null;
