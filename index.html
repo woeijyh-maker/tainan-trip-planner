@@ -336,7 +336,7 @@ const TAINAN={center:[120.2045,22.9935],bounds:[[119.90,22.78],[120.72,23.46]],b
 const inTN=(lng,lat)=>lng>119.98&&lng<120.66&&lat>22.85&&lat<23.42;
 const MODES={walk:{n:'步行',svc:'routed-foot',f:1},scooter:{n:'機車',svc:'routed-car',f:1},car:{n:'開車',svc:'routed-car',f:1},bus:{n:'公車',svc:'routed-car',f:1.5,add:480},bike:{n:'單車',svc:'routed-bike',f:1}};
 const CATS={sight:['景點','#5f8a3c'],food:['美食','#c84a36'],shop:['購物','#c28a2c'],stay:['住宿','#6b5a9a'],other:['其他','#3f7fb3']};
-const CHIPS=['赤崁樓','臺南孔廟','林百貨','祀典武廟','國立臺灣文學館','神農街','安平古堡','安平樹屋','國華街','臺南車站'];
+const CHIPS=['祀典武廟','臺南車站'];
 const toast=t=>{const e=$('toast');e.textContent=t;e.classList.add('on');clearTimeout(toast.h);toast.h=setTimeout(()=>e.classList.remove('on'),2200)};
 const uid=()=>Math.random().toString(36).slice(2,9);
 // ---------- 狀態 ----------
