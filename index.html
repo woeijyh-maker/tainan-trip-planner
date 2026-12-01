@@ -30,7 +30,7 @@ h1{font:700 30px/1.1 "LXGW WenKai TC",serif;margin:0 0 2px}
 h1 input{font:inherit;border:0;background:transparent;width:100%;color:inherit;padding:0}
 h1 input:focus{outline:2px dashed var(--stamp);outline-offset:3px}
 .sub{color:var(--mute);font-size:13px;margin:0 0 12px}
-.days{display:flex;gap:6px;overflow-x:auto;padding:2px 0 8px}
+.days{display:flex;gap:8px;align-items:center;padding:2px 0 8px}.days .tabs{display:flex;gap:6px;overflow-x:auto;flex:1 1 auto;min-width:0;padding:4px 2px 6px;scrollbar-width:thin;-webkit-overflow-scrolling:touch}.days .acts{display:flex;gap:6px;flex:0 0 auto}.days button{flex:0 0 auto}
 .days button,.chip,.btn{font:inherit;cursor:pointer;border-radius:10px;border:1.5px solid #d9c7a0;background:#fffdf6;color:var(--ink);min-height:40px;padding:6px 12px;white-space:nowrap}
 .days button[aria-pressed=true]{background:var(--stamp);border-color:var(--stamp);color:#fff;font-weight:700;transform:rotate(-1.5deg)}
 .btn.primary{background:var(--stamp);border-color:var(--stamp);color:#fff;font-weight:700}
@@ -256,10 +256,19 @@ class Map{
   this.ro=new ResizeObserver(()=>this._draw());this.ro.observe(this.el);this._pan();loadData(()=>this._draw());
   setTimeout(()=>{this._draw();(this.h.load||[]).forEach(f=>f())},0)}
  on(e,f){(this.h[e]=this.h[e]||[]).push(f);return this}
- addControl(){const box=document.createElement('div');box.style.cssText='position:absolute;right:10px;top:10px;display:flex;flex-direction:column;gap:2px;z-index:2;pointer-events:auto';
-  [['＋','放大',1],['−','縮小',-1]].forEach(([t,l,d])=>{const b=document.createElement('button');b.type='button';b.textContent=t;b.setAttribute('aria-label',l);
-   b.style.cssText='width:40px;height:40px;border:0;background:#fffdf6;font:700 20px sans-serif;color:#2b2722;box-shadow:0 1px 4px #0004;border-radius:8px;cursor:pointer';
-   b.onclick=e=>{e.stopPropagation();this.easeTo({zoom:this.z+d,duration:250})};box.appendChild(b)});this.el.appendChild(box)}
+ addControl(){const box=document.createElement('div');box.style.cssText='position:absolute;right:10px;top:10px;display:flex;flex-direction:column;align-items:flex-end;gap:6px;z-index:2;pointer-events:auto';
+  const mk=(t,l,fn,css)=>{const b=document.createElement('button');b.type='button';b.textContent=t;b.setAttribute('aria-label',l);b.title=l;
+   b.style.cssText='width:40px;height:40px;border:0;background:#fffdf6;font:700 20px sans-serif;color:#2b2722;box-shadow:0 1px 4px #0004;border-radius:8px;cursor:pointer;padding:0;'+(css||'');
+   b.onclick=e=>{e.stopPropagation();fn()};return b};
+  const zm=document.createElement('div');zm.style.cssText='display:flex;flex-direction:column;gap:2px';
+  zm.append(mk('＋','放大',()=>this.easeTo({zoom:this.z+1,duration:250})),mk('−','縮小',()=>this.easeTo({zoom:this.z-1,duration:250})));
+  // 平移鍵：每按一次移動約三分之一個畫面
+  const pan=(dx,dy)=>{const s=sOf(this.z),W=this.el.clientWidth,H=this.el.clientHeight;const c=L2(this.cx+dx*W/3/s,this.cy+dy*H/3/s);this.easeTo({center:[c.lng,c.lat],duration:300})};
+  const pad=document.createElement('div');pad.style.cssText='display:grid;grid-template-columns:repeat(3,32px);grid-template-rows:repeat(3,32px);gap:2px';
+  const sm='width:32px;height:32px;font-size:15px;';
+  [['','',0,0],['▲','往上移',0,-1],['','',0,0],['◀','往左移',-1,0],['','',0,0],['▶','往右移',1,0],['','',0,0],['▼','往下移',0,1],['','',0,0]].forEach(([t,l,dx,dy])=>{
+   if(!t){pad.appendChild(document.createElement('span'));return}pad.appendChild(mk(t,l,()=>pan(dx,dy),sm))});
+  box.append(zm,pad);this.el.appendChild(box)}
  addSource(id,o){this.fc=o.data}addLayer(){}
  getSource(id){return id==='route'?{setData:d=>{this.fc=d;this._drawRoute()}}:null}
  getCenter(){return L2(this.cx,this.cy)}
@@ -523,7 +532,8 @@ async function search(q){
   ul._items=items;return items;
 }
 // ---------- 畫面 ----------
-function renderDays(){$('days').innerHTML=S.days.map((d,i)=>`<button type="button" role="tab" data-day="${i}" aria-pressed="${i===S.cur}">第 ${i+1} 天</button>`).join('')+`<button type="button" data-addday aria-label="新增一天">＋ 新增一天</button>${S.days.length>1?`<button type="button" data-delday aria-label="刪除這一天">刪除這天</button>`:''}`}
+function renderDays(){$('days').innerHTML=`<div class="tabs">${S.days.map((d,i)=>`<button type="button" role="tab" data-day="${i}" aria-pressed="${i===S.cur}">第 ${i+1} 天</button>`).join('')}</div><div class="acts"><button type="button" data-addday aria-label="新增一天">＋ 新增</button>${S.days.length>1?`<button type="button" data-delday aria-label="刪除這一天">刪除</button>`:''}</div>`;
+  const t=$('days').querySelector('.tabs'),on=t&&t.querySelector('[aria-pressed="true"]');if(on)t.scrollLeft=Math.max(0,on.offsetLeft-t.offsetLeft-t.clientWidth/2+on.offsetWidth/2)}
 let renderSeq=0;
 async function render(fit){
   if(S.view==='trip'&&day().stops.length>1){showView();return renderTrip(fit)}S.view='edit';showView();
