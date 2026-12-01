@@ -760,19 +760,23 @@ $('pdf').addEventListener('click',async()=>{const b=$('pdf');b.disabled=true;b.t
    const name=(S.title||'行程').replace(/[\\/:*?"<>|]/g,'')+'_行程表.pdf',file=new File(parts,name,{type:'application/pdf'});pdfReady(file)}
   catch(e){console.warn(e);toast('匯出失敗：'+(e.message||e))}finally{b.disabled=false;b.textContent='匯出 PDF'}});
 // PDF 做好後跳出小視窗：手機用「分享／儲存」，電腦用「下載」；LINE 等內建瀏覽器不能下載時可以「開啟」再存
-function pdfReady(file){const url=URL.createObjectURL(file);let dlg=document.getElementById('pdfdlg');if(dlg)dlg.remove();
+// 在 Claude 卡片裡，檔案要透過 Claude 的「下載」功能交給使用者
+let DLp=null;const dlReady=()=>DLp||(DLp=(async()=>{try{let C=window.claude;try{if(!(C&&C.use)&&window.parent!==window)C=window.parent.claude}catch(e){}return C&&C.use?await C.use('downloads'):null}catch(e){return null}})());
+async function pdfReady(file){const dl=await dlReady();const url=URL.createObjectURL(file);let dlg=document.getElementById('pdfdlg');if(dlg)dlg.remove();
   dlg=document.createElement('div');dlg.id='pdfdlg';dlg.setAttribute('role','dialog');dlg.setAttribute('aria-label','PDF 已完成');
   dlg.style.cssText='position:fixed;inset:0;z-index:200;background:#0006;display:grid;place-items:center;padding:16px';
   const canShare=!!(navigator.canShare&&navigator.canShare({files:[file]}));
   dlg.innerHTML=`<div style="background:#fffdf6;border-radius:14px;padding:18px;max-width:340px;width:100%;box-shadow:0 10px 30px #0005;font:15px 'Noto Sans TC',sans-serif;color:#2b2722">
    <b style="font-size:17px">PDF 已完成</b><p style="margin:6px 0 12px;color:#6b5a48;font-size:13.5px">${esc(file.name)}（${Math.max(1,Math.round(file.size/1024))} KB）</p>
-   <div style="display:grid;gap:8px">${canShare?'<button class="btn primary" type="button" data-a="share">分享／儲存到檔案</button>':''}
-   <a class="btn${canShare?'':' primary'}" href="${url}" download="${esc(file.name)}" style="text-align:center;text-decoration:none">下載 PDF</a>
-   <a class="btn" href="${url}" target="_blank" rel="noopener" style="text-align:center;text-decoration:none">開啟 PDF</a>
+   <div style="display:grid;gap:8px">${dl?'<button class="btn primary" type="button" data-a="save">儲存 PDF</button>':
+     (canShare?'<button class="btn primary" type="button" data-a="share">分享／儲存到檔案</button>':'')+
+     `<a class="btn${canShare?'':' primary'}" href="${url}" download="${esc(file.name)}" style="text-align:center;text-decoration:none">下載 PDF</a>`+
+     `<a class="btn" href="${url}" target="_blank" rel="noopener" style="text-align:center;text-decoration:none">開啟 PDF</a>`}
    <button class="btn" type="button" data-a="close">關閉</button></div>
-   <p style="margin:10px 0 0;color:#8a7a62;font-size:12px">在 LINE 裡如果都沒反應，請點右上角「⋯」選「以預設瀏覽器開啟」後再匯出。</p></div>`;
+   ${dl?'':`<p style="margin:10px 0 0;color:#8a7a62;font-size:12px">在 LINE 裡如果都沒反應，請點右上角「⋯」選「以預設瀏覽器開啟」後再匯出。</p>`}</div>`;
   document.body.appendChild(dlg);
   dlg.addEventListener('click',async e=>{const a=e.target.closest('[data-a]');if(e.target===dlg||(a&&a.dataset.a==='close')){dlg.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);return}
+   if(a&&a.dataset.a==='save'){try{await dl.save({filename:file.name,data:file});toast('已儲存 PDF')}catch(err){if(err&&err.code!=='declined')toast('無法儲存：'+(err&&err.message||err))}return}
    if(a&&a.dataset.a==='share'){try{await navigator.share({files:[file],title:file.name})}catch(err){if(err.name!=='AbortError')toast('無法分享，請改用「下載」或「開啟」')}}})}
 $('backEdit').addEventListener('click',()=>{stopPlay();moverOff();S.view='edit';save();markers.forEach(m=>m.remove());markers.clear();render(false)});
 $('play').addEventListener('click',togglePlay);$('mplay').addEventListener('click',togglePlay);
