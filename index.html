@@ -30,7 +30,7 @@ h1{font:700 30px/1.1 "LXGW WenKai TC",serif;margin:0 0 2px}
 h1 input{font:inherit;border:0;background:transparent;width:100%;color:inherit;padding:0}
 h1 input:focus{outline:2px dashed var(--stamp);outline-offset:3px}
 .sub{color:var(--mute);font-size:13px;margin:0 0 12px}
-.days{display:flex;gap:8px;align-items:center;padding:2px 0 8px}.days .tabs{display:flex;gap:6px;overflow-x:auto;flex:1 1 auto;min-width:0;padding:4px 2px 6px;scrollbar-width:thin;-webkit-overflow-scrolling:touch}.days .acts{display:flex;gap:6px;flex:0 0 auto}.days button{flex:0 0 auto}
+.days{display:flex;flex-direction:column;gap:4px;padding:2px 0 8px}.days .tabs{display:flex;gap:6px;overflow-x:auto;flex:1 1 auto;min-width:0;padding:4px 2px 6px;scrollbar-width:thin;-webkit-overflow-scrolling:touch}.days .acts{display:flex;gap:6px}.days .acts button{min-height:30px;padding:3px 10px;font-size:13px}.days button{flex:0 0 auto}
 .days button,.chip,.btn{font:inherit;cursor:pointer;border-radius:10px;border:1.5px solid #d9c7a0;background:#fffdf6;color:var(--ink);min-height:40px;padding:6px 12px;white-space:nowrap}
 .days button[aria-pressed=true]{background:var(--stamp);border-color:var(--stamp);color:#fff;font-weight:700;transform:rotate(-1.5deg)}
 .btn.primary{background:var(--stamp);border-color:var(--stamp);color:#fff;font-weight:700}
@@ -149,7 +149,7 @@ ol.tt .mv{grid-column:2;color:var(--mute);font-size:13px}
   <div class="mapmsg" id="mapmsg" hidden><div id="mapmsgt"></div></div>
  </div>
  <main class="side">
-  <h1><input id="title" aria-label="行程名稱" value="我的一日遊"></h1>
+  <h1><input id="title" aria-label="行程名稱" value="我的行程"></h1>
   <p class="sub" id="sub">搜尋或點地圖新增點位，設定停留時間；車程依 TomTom 實際道路與即時路況計算。</p>
   <div class="days" id="days" role="tablist" aria-label="天數"></div>
   <div id="editView">
@@ -269,7 +269,7 @@ class Map{
   const pan=(dx,dy)=>{const s=sOf(this.z),W=this.el.clientWidth,H=this.el.clientHeight;const c=L2(this.cx+dx*W/3/s,this.cy+dy*H/3/s);this.easeTo({center:[c.lng,c.lat],duration:300})};
   const pad=document.createElement('div');pad.style.cssText='display:grid;grid-template-columns:repeat(3,32px);grid-template-rows:repeat(3,32px);gap:2px';
   const sm='width:32px;height:32px;font-size:15px;';
-  [['','',0,0],['▲','往上移',0,-1],['','',0,0],['◀','往左移',-1,0],['','',0,0],['▶','往右移',1,0],['','',0,0],['▼','往下移',0,1],['','',0,0]].forEach(([t,l,dx,dy])=>{
+  [['','',0,0],['▲\uFE0E','往上移',0,-1],['','',0,0],['◀\uFE0E','往左移',-1,0],['','',0,0],['▶\uFE0E','往右移',1,0],['','',0,0],['▼\uFE0E','往下移',0,1],['','',0,0]].forEach(([t,l,dx,dy])=>{
    if(!t){pad.appendChild(document.createElement('span'));return}pad.appendChild(mk(t,l,()=>pan(dx,dy),sm))});
   box.append(zm,pad);this.el.appendChild(box)}
  // 匯出用：等這個範圍的街道資料載好，畫出地圖＋路線＋站點，回傳 JPEG 圖片
@@ -414,7 +414,8 @@ const toast=t=>{const e=$('toast');e.textContent=t;e.classList.add('on');clearTi
 const uid=()=>Math.random().toString(36).slice(2,9);
 // ---------- 狀態 ----------
 let S;try{S=JSON.parse(localStorage.getItem('tn-planner')||'null')}catch(e){S=null}
-if(!S||!Array.isArray(S.days))S={title:'我的一日遊',days:[{start:'09:00',mode:'walk',stops:[]}],cur:0};
+if(S&&/^台南市區一日遊$|^我的一日遊$/.test(S.title||''))S.title='我的行程';
+if(!S||!Array.isArray(S.days))S={title:'我的行程',days:[{start:'09:00',mode:'walk',stops:[]}],cur:0};
 let sel=null;
 const save=()=>{try{localStorage.setItem('tn-planner',JSON.stringify(S))}catch(e){}};
 const day=()=>S.days[S.cur]||(S.cur=0,S.days[0]);
@@ -549,7 +550,7 @@ async function search(q){
   ul._items=items;return items;
 }
 // ---------- 畫面 ----------
-function renderDays(){$('days').innerHTML=`<div class="tabs">${S.days.map((d,i)=>`<button type="button" role="tab" data-day="${i}" aria-pressed="${i===S.cur}">第 ${i+1} 天</button>`).join('')}</div><div class="acts"><button type="button" data-addday aria-label="新增一天">＋ 新增</button>${S.days.length>1?`<button type="button" data-delday aria-label="刪除這一天">刪除</button>`:''}</div>`;
+function renderDays(){$('days').innerHTML=`<div class="tabs">${S.days.map((d,i)=>`<button type="button" role="tab" data-day="${i}" aria-pressed="${i===S.cur}">第 ${i+1} 天</button>`).join('')}</div><div class="acts"><button type="button" data-addday aria-label="新增一天">＋ 新增一天</button>${S.days.length>1?`<button type="button" data-delday aria-label="刪除這一天">刪除這一天</button>`:''}</div>`;
   const t=$('days').querySelector('.tabs'),on=t&&t.querySelector('[aria-pressed="true"]');if(on)t.scrollLeft=Math.max(0,on.offsetLeft-t.offsetLeft-t.clientWidth/2+on.offsetWidth/2)}
 let renderSeq=0;
 async function render(fit){
