@@ -177,7 +177,10 @@ h2:has(.playctl)::after{order:1}
 #planwrap .planbar button{font:inherit;font-weight:700;border:0;border-radius:999px;padding:8px 14px;background:var(--stamp,#c84a36);color:#fff;cursor:pointer}
 #planwrap .planbar .sm{margin-left:auto;font-size:12px;opacity:.7}
 #planwrap iframe{flex:1;width:100%;border:0;display:block}
-.subch{display:flex;align-items:baseline;gap:8px;margin:18px 0 0;padding-left:12px;border-left:4px solid var(--stamp);font-size:18px}.subch .sm{font-size:12px;font-weight:400;opacity:.7}
+.subch{margin:18px 0 0;font-size:18px}.subch button{display:flex;align-items:baseline;gap:8px;width:100%;font:inherit;color:inherit;text-align:left;background:none;border:0;border-left:4px solid var(--stamp);padding:6px 12px;cursor:pointer;border-radius:0 8px 8px 0}
+.subch button:hover{background:#0000000a}.subch .sm{font-size:12px;font-weight:400;opacity:.7}
+.subch .tri{display:inline-block;font-size:12px;color:var(--stamp);transition:transform .2s}.subch button[aria-expanded="true"] .tri{transform:rotate(90deg)}
+.levels[hidden]{display:none}
 .tripcard:hover{transform:rotate(0) translateY(-2px)}
 .tripcard .big{font-family:"LXGW WenKai TC";font-size:30px;color:var(--stamp);line-height:1}
 .share{border:1.5px solid var(--line);background:transparent;color:var(--ink);border-radius:8px;min-height:32px;padding:0 10px;font-size:13px;cursor:pointer;margin-top:6px}
@@ -1100,6 +1103,8 @@ function openPlanner(){
   planWrap.hidden=false;document.documentElement.style.overflow='hidden';planWrap.querySelector('#planback').focus()}
 function closePlanner(){if(!planWrap)return;planWrap.hidden=true;document.documentElement.style.overflow=''}
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&planWrap&&!planWrap.hidden)closePlanner()});
+const openCh={};
+function toggleCh(b){const ch=b.dataset.ch;openCh[ch]=!openCh[ch];b.setAttribute('aria-expanded',openCh[ch]);const l=document.querySelector(`[data-chl="${ch}"]`);if(l)l.hidden=!openCh[ch]}
 function home(){
   lv=null;$('bar').hidden=true;
   const total=LEVELS.reduce((a,l)=>a+(best[l.id]||0),0);
@@ -1108,7 +1113,7 @@ function home(){
    <p class="hand" style="font-size:20px;margin:10px 0">你是旅遊規劃師。在營業時間、交通、預算、體力和天氣之間，幫客人排出完美的台南一日遊。</p>
    <p class="meta">已收集 <b style="color:var(--stamp)">${total}</b> / ${LEVELS.length*3} 枚印章</p></div><div class="fig">${mapHTML(null)}</div></div>
    <h2 style="margin:26px 0 0">旅行車票</h2><p class="meta" style="margin:4px 0 0">在營業時間、交通、預算、體力和天氣之間排出完美行程，每關最多收集 3 枚印章。</p>
-   ${[['台南篇',LEVELS.filter(l=>!l.chapter)],['北九州篇',LEVELS.filter(l=>l.chapter==='北九州篇')]].map(([ch,ls])=>`<h3 class="subch">${ch}<span class="sm">${ls.length} 關</span></h3><div class="levels" style="margin-top:12px">${ls.map(l=>{const i=LEVELS.indexOf(l);return `<button class="ticket" data-lv="${i}" style="--z:${LVC[i]};--r:${i%2?.6:-.6}deg">
+   ${[['台南篇',LEVELS.filter(l=>!l.chapter)],['北九州篇',LEVELS.filter(l=>l.chapter==='北九州篇')]].map(([ch,ls])=>`<h3 class="subch"><button type="button" data-ch="${ch}" aria-expanded="${!!openCh[ch]}"><span class="tri" aria-hidden="true">▶</span>${ch}<span class="sm">${ls.length} 關</span></button></h3><div class="levels"${openCh[ch]?'':' hidden'} data-chl="${ch}" style="margin-top:12px">${ls.map(l=>{const i=LEVELS.indexOf(l);return `<button class="ticket" data-lv="${i}" style="--z:${LVC[i]};--r:${i%2?.6:-.6}deg">
     <div><span class="route">${from[i]} ${ico('m-'+icn[i])} ${to[i]}</span><h3>${l.title}</h3><span class="sm">新機制：${l.mech}</span>${stamps(best[l.id]||0,34)}</div>
     <div><span><span class="sm">第</span><br><span class="no">${l.no||l.id}</span><br><span class="sm">關</span></span></div></button>`}).join('')}</div>`).join('')}
    <h2 style="margin:26px 0 0">我的旅程</h2>${MYTRIPS.map(t=>`<button class="tripcard" data-trip="${t.id}"><span><span class="route">${ico('t-air')} ${t.range}</span><h3>${t.title}</h3><span class="sm">${t.days.length} 天・${t.days.reduce((a,x)=>a+x.stops.length,0)} 站・照你的規劃逐日播放</span></span><span class="big">${t.days.length}<span class="sm"> 天</span></span></button>`).join('')}
@@ -1188,8 +1193,9 @@ function showToast(id){
 }
 document.addEventListener('click',e=>{
   if(busy)return;
-  const t=e.target.closest('[data-lv],[data-add],[data-up],[data-dn],[data-rm],[data-mode],[data-share],[data-tab],#back,#hintbtn,[data-trip],[data-plan],[data-day],#playday,#stopday,#speedday,[data-stop]');if(!t)return;
+  const t=e.target.closest('[data-lv],[data-add],[data-up],[data-dn],[data-rm],[data-mode],[data-share],[data-tab],#back,#hintbtn,[data-trip],[data-plan],[data-ch],[data-day],#playday,#stopday,#speedday,[data-stop]');if(!t)return;
   if(t.id==='hintbtn'){applyHint();return}
+  if(t.dataset.ch){toggleCh(t);return}
   if(t.dataset.plan){openPlanner();return}
   if(t.dataset.trip){tripVB=null;openTrip(t.dataset.trip,1);return}
   if(t.dataset.day){openTrip(trip.id,+t.dataset.day,true,true);return}
