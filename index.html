@@ -195,7 +195,7 @@ const sOf=z=>Math.pow(2,z)/(156543.03*C);                                  // �
 const zOf=s=>Math.log2(s*156543.03*C);
 const NS='http://www.w3.org/2000/svg';
 // ---- 底圖資料：OpenStreetMap（2021 年台灣快照）全台灣的道路、水域、地名、地標，依縣市分檔 ----
-const BASE={ready:false,major:[],minor:[],water:[],ways:[],bld:[],places:[],pois:[],grid:{},tn:[],nb:{},regions:[]};
+const BASE={ready:false,major:[],minor:[],water:[],waterL:[],ways:[],waysL:[],bld:[],places:[],pois:[],grid:{},tn:[],nb:{},regions:[]};
 const CELL=1000;
 function decLine(arr,o){const out=new Float32Array(arr.length);let x=arr[0],y=arr[1];for(let i=0;i<arr.length;i+=2){if(i){x+=arr[i];y+=arr[i+1]}const [wx,wy]=W2(o[0]+x/1e5,o[1]+y/1e5);out[i]=wx;out[i+1]=wy}return out}
 function bboxOf(a){let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;for(let i=0;i<a.length;i+=2){const x=a[i],y=a[i+1];if(x<x0)x0=x;if(x>x1)x1=x;if(y<y0)y0=y;if(y>y1)y1=y}return[x0,y0,x1,y1]}
@@ -208,10 +208,11 @@ const get=async f=>{const tag=document.getElementById('md:'+f);if(tag)return JSO
   try{const r=await fetch(f);if(r.ok)return await r.json()}catch(e){}
   const r=await fetch(REMOTE+f);if(!r.ok)throw new Error(f+' '+r.status);return r.json()};
 const pin=(x,y)=>{for(const g of BASE.tn){let c=false;for(let i=0,j=g.length-2;i<g.length;j=i,i+=2){const yi=g[i+1],yj=g[j+1];if((yi>y)!==(yj>y)&&x<(g[j]-g[i])*(y-yi)/(yj-yi)+g[i])c=!c}if(c)return true}return false};
-function ingest(M){const o=M.o,nm=i=>i>=0?M.names[i]:null,st={};for(const k of ['major','minor','water','ways','bld'])st[k]=BASE[k].length;
+function ingest(M){const o=M.o,nm=i=>i>=0?M.names[i]:null,st={};for(const k of ['major','minor','water','waterL','ways','waysL','bld'])st[k]=BASE[k].length;
   for(const k of ['major','minor'])for(const [c,n,a] of M[k]||[]){const g=decLine(a,o);BASE[k].push({c,n:nm(n),g,b:bboxOf(g)})}
-  for(const a of M.water||[]){const g=decLine(a,o);BASE.water.push({g,b:bboxOf(g)})}
-  for(const [c,n,a] of M.ways||[]){const g=decLine(a,o);BASE.ways.push({c,n:nm(n),g,b:bboxOf(g)})}
+  // 水域、河川另外存一份「大的」，地圖拉遠時只畫大的（魚塭等小水塘在拉遠時看不見，卻很花時間）
+  for(const a of M.water||[]){const g=decLine(a,o),b=bboxOf(g),f={g,b,sz:Math.max(b[2]-b[0],b[3]-b[1])};BASE.water.push(f);if(f.sz>=400)BASE.waterL.push(f)}
+  for(const [c,n,a] of M.ways||[]){const g=decLine(a,o),b=bboxOf(g),f={c,n:nm(n),g,b,sz:Math.max(b[2]-b[0],b[3]-b[1])};BASE.ways.push(f);if(c===0||f.sz>=1500)BASE.waysL.push(f)}
   for(const a of M.bld||[]){const g=decLine(a,o);BASE.bld.push({g,b:bboxOf(g)})}
   for(const [c,n,x,y] of M.places||[]){const [wx,wy]=W2(o[0]+x/1e5,o[1]+y/1e5);if(pin(wx,wy))BASE.places.push({c,n:M.names[n],x:wx,y:wy})}
   for(const [n,x,y,c] of M.pois||[]){const [wx,wy]=W2(o[0]+x/1e5,o[1]+y/1e5);if(pin(wx,wy))BASE.pois.push({n:M.names[n],x:wx,y:wy,c:M.pcls[c]})}
@@ -269,12 +270,12 @@ class Map{
   const s=sOf(this.z),W=this.el.clientWidth,H=this.el.clientHeight;this.w.setAttribute('transform',`matrix(${s},0,0,${s},${W/2-this.cx*s},${H/2-this.cy*s})`);
   this._drawRoute();this.mk.forEach(m=>m._pos());if(this.pop)this.pop._pos();if(!this.raf)this.raf=requestAnimationFrame(()=>{this.raf=0;
     // 移動中先把上一張畫好的地圖平移、縮放顯示（很快），停下來後再完整重畫
-    if(this.snap&&performance.now()-this.lastFull<400)this._blit();else this._paint()});
+    if(this.snap&&(performance.now()-this.lastFull<400||this.fullMs>30))this._blit();else this._paint()});
   clearTimeout(this.fullT);this.fullT=setTimeout(()=>{if(this.raf){cancelAnimationFrame(this.raf);this.raf=0}this._paint()},120)}
  _blit(){const S=this.snap,cv=this.cv,ctx=this.ctx,W=this.el.clientWidth,H=this.el.clientHeight,d=S.dpr;if(cv.width!==S.c.width||cv.height!==S.c.height){this._paint();return}
   const s=sOf(this.z),k=s/S.s;ctx.setTransform(1,0,0,1,0,0);ctx.fillStyle='#e9dfc6';ctx.fillRect(0,0,cv.width,cv.height);
   ctx.setTransform(k,0,0,k,d*(W/2-k*W/2+(S.cx-this.cx)*s),d*(H/2-k*H/2+(S.cy-this.cy)*s));ctx.drawImage(S.c,0,0)}
- _paint(){this.lastFull=performance.now();this._full();const cv=this.cv;
+ _paint(){const t0=performance.now();this._full();this.lastFull=performance.now();this.fullMs=this.lastFull-t0;const cv=this.cv;
   if(BASE.ready){const S=this.snap||(this.snap={c:document.createElement('canvas')});if(S.c.width!==cv.width||S.c.height!==cv.height){S.c.width=cv.width;S.c.height=cv.height}
    S.c.getContext('2d').drawImage(cv,0,0);S.cx=this.cx;S.cy=this.cy;S.s=sOf(this.z);S.dpr=Math.min(2,window.devicePixelRatio||1)}else this.snap=null}
  _full(){const cv=this.cv,ctx=this.ctx,dpr=Math.min(2,window.devicePixelRatio||1),W=this.el.clientWidth,H=this.el.clientHeight;if(!W||!H)return;
@@ -291,8 +292,8 @@ class Map{
   const tnPath=()=>{ctx.beginPath();for(const g of BASE.tn){poly(g);ctx.closePath()}};
   tnPath();ctx.fillStyle='#f2e5c6';ctx.fill();ctx.save();tnPath();ctx.clip();
   // 水域
-  ctx.beginPath();for(const f of visible('water',v)){poly(f.g);ctx.closePath()}ctx.fillStyle='#9fcbd9';ctx.fill();if(z>=13){ctx.strokeStyle='#6fa8bf';ctx.lineWidth=px(.8);ctx.stroke()}
-  for(const f of visible('ways',v)){if(f.c===2&&z<13)continue;ctx.beginPath();poly(f.g);ctx.strokeStyle='#8fc4d6';ctx.lineWidth=px(f.c===0?Math.max(2,4*Math.pow(2,(z-14)*.7)):1.4);ctx.stroke()}
+  const lo=z<12.5,minSz=1.5/s;ctx.beginPath();for(const f of visible(lo?'waterL':'water',v)){if(f.sz<minSz)continue;poly(f.g);ctx.closePath()}ctx.fillStyle='#9fcbd9';ctx.fill();if(z>=13){ctx.strokeStyle='#6fa8bf';ctx.lineWidth=px(.8);ctx.stroke()}
+  for(const f of visible(lo?'waysL':'ways',v)){if(f.c===2&&z<13)continue;if(f.sz<minSz*2)continue;ctx.beginPath();poly(f.g);ctx.strokeStyle='#8fc4d6';ctx.lineWidth=px(f.c===0?Math.max(2,4*Math.pow(2,(z-14)*.7)):1.4);ctx.stroke()}
   // 建築
   if(z>=15&&BASE.bld.length){ctx.beginPath();for(const f of visible('bld',v)){poly(f.g);ctx.closePath()}ctx.fillStyle='#ead3aa';ctx.fill();ctx.strokeStyle='#c9ab7c';ctx.lineWidth=px(.7);ctx.stroke()}
   // 道路：先畫外框，再畫內色
