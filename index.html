@@ -36,7 +36,7 @@ h1 input:focus{outline:2px dashed var(--stamp);outline-offset:3px}
 .btn.primary{background:var(--stamp);border-color:var(--stamp);color:#fff;font-weight:700}
 .btn:focus-visible,.days button:focus-visible,.chip:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #3f7fb3;outline-offset:2px}
 .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.toolbar{margin:2px 0 10px}#printArea{display:none}
-@media print{body>*:not(#printArea){display:none!important}#printArea{display:block!important;color:#000;background:#fff;font:12pt 'Noto Sans TC',sans-serif}#printArea h1{font-size:18pt;margin:0 0 4pt}#printArea h2{font-size:14pt;margin:14pt 0 4pt;break-after:avoid}#printArea table{width:100%;border-collapse:collapse;break-inside:auto}#printArea th,#printArea td{border-bottom:1px solid #bbb;padding:4pt 6pt;text-align:left;vertical-align:top}#printArea tr{break-inside:avoid}#printArea .meta{color:#555;font-size:10pt}@page{margin:14mm}}
+@media print{body>*:not(#printArea){display:none!important}#printArea{display:block!important;color:#000;background:#fff;font:12pt 'Noto Sans TC',sans-serif}#printArea h1{font-size:18pt;margin:0 0 4pt}#printArea h2{font-size:14pt;margin:14pt 0 4pt;break-after:avoid}#printArea table{width:100%;border-collapse:collapse;break-inside:auto}#printArea th,#printArea td{border-bottom:1px solid #bbb;padding:4pt 6pt;text-align:left;vertical-align:top}#printArea tr{break-inside:avoid}#printArea .meta{color:#555;font-size:10pt}#printArea img.map{display:block;width:100%;max-height:120mm;object-fit:contain;border:1px solid #bbb;border-radius:4pt;margin:4pt 0 8pt}#printArea .day+.day{break-before:page}@page{margin:14mm}}
 .card{background:#fffdf6;border:1.5px solid var(--line);border-radius:14px;padding:12px;margin:10px 0;box-shadow:0 2px 0 #0000000d}
 .search{display:flex;gap:6px}
 .search input{flex:1;font:16px "Noto Sans TC";padding:9px 12px;border-radius:10px;border:1.5px solid #d9c7a0;background:#fff;min-height:44px}
@@ -222,7 +222,8 @@ async function ingest(M,sliced){const o=M.o,nm=i=>i>=0?M.names[i]:null;let t=per
   for(const a of M.bld||[]){const g=decLine(a,o);G('bld',{g,b:bboxOf(g)});await tick()}
   for(const [c,n,x,y] of M.places||[]){const [wx,wy]=W2(o[0]+x/1e5,o[1]+y/1e5);if(pin(wx,wy))BASE.places.push({c,n:M.names[n],x:wx,y:wy});await tick()}
   for(const [n,x,y,c] of M.pois||[]){const [wx,wy]=W2(o[0]+x/1e5,o[1]+y/1e5);if(pin(wx,wy))BASE.pois.push({n:M.names[n],x:wx,y:wy,c:M.pcls[c]});await tick()}}
-async function loadData(onDone){
+const LDL=new Set();let ldStarted=false;
+async function loadData(cb){if(cb)LDL.add(cb);if(ldStarted){if(BASE.ready&&cb)setTimeout(cb);return}ldStarted=true;const onDone=e=>LDL.forEach(f=>f(e));
   try{const LD=await get('tw_land.json');const ring=r=>{const g=new Float32Array(r.length*2);r.forEach(([lon,lat],i)=>{const [x,y]=W2(lon,lat);g[2*i]=x;g[2*i+1]=y});return g};
     const rg={},big={};LD.rg.forEach(([n,r])=>{const g=ring(r);BASE.tn.push(g);const b=bboxOf(g);(rg[n]=rg[n]||[]).push(b);const a=(b[2]-b[0])*(b[3]-b[1]);if(!big[n]||a>big[n].a)big[n]={a,g}});
     BASE.cn=Object.entries(big).map(([n,{g}])=>{let x=0,y=0;const k=g.length/2;for(let i=0;i<g.length;i+=2){x+=g[i];y+=g[i+1]}return{n:n.replace(/^台/,'臺').replace('桃園縣','桃園市'),x:x/k,y:y/k}});
@@ -271,6 +272,20 @@ class Map{
   [['','',0,0],['▲','往上移',0,-1],['','',0,0],['◀','往左移',-1,0],['','',0,0],['▶','往右移',1,0],['','',0,0],['▼','往下移',0,1],['','',0,0]].forEach(([t,l,dx,dy])=>{
    if(!t){pad.appendChild(document.createElement('span'));return}pad.appendChild(mk(t,l,()=>pan(dx,dy),sm))});
   box.append(zm,pad);this.el.appendChild(box)}
+ // 匯出用：等這個範圍的街道資料載好，畫出地圖＋路線＋站點，回傳 JPEG 圖片
+ async toImage(o={}){const t0=Date.now();this.cv.style.transform='';this._full();
+  const view=()=>{const W=this.el.clientWidth,H=this.el.clientHeight,s=sOf(this.z);return[this.cx-W/2/s,this.cy-H/2/s,this.cx+W/2/s,this.cy+H/2/s]};
+  const busy=()=>{if(!BASE.ready)return true;const v=view();return BASE.regions.some(r=>(r.st===0.5||r.st===1)&&!(r.b[2]<v[0]||r.b[0]>v[2]||r.b[3]<v[1]||r.b[1]>v[3]))};
+  while(busy()&&Date.now()-t0<15000)await new Promise(r=>setTimeout(r,200));
+  this._full();const ctx=this.ctx,dpr=Math.min(2,window.devicePixelRatio||1);ctx.setTransform(dpr,0,0,dpr,0,0);ctx.lineCap='round';ctx.lineJoin='round';
+  const col={walk:'#3f7fb3',bike:'#5f8a3c',bus:'#c28a2c'};
+  for(const f of o.route||[]){const P=f.coords.map(c=>this.project(c));if(P.length<2)continue;const path=()=>{ctx.beginPath();P.forEach((p,i)=>i?ctx.lineTo(p.x,p.y):ctx.moveTo(p.x,p.y))};
+   path();ctx.setLineDash([]);ctx.strokeStyle='rgba(255,255,255,.95)';ctx.lineWidth=9;ctx.stroke();path();ctx.setLineDash([10,6]);ctx.strokeStyle=col[f.mode]||'#c84a36';ctx.lineWidth=4.5;ctx.stroke()}
+  ctx.setLineDash([]);ctx.textAlign='center';ctx.textBaseline='middle';
+  (o.pins||[]).forEach(p=>{const q=this.project([p.lng,p.lat]);ctx.beginPath();ctx.arc(q.x,q.y,12,0,7);ctx.fillStyle=p.color||'#5f8a3c';ctx.fill();ctx.lineWidth=3;ctx.strokeStyle='#fff';ctx.stroke();
+   ctx.fillStyle='#fff';ctx.font="700 12px 'Noto Sans TC',sans-serif";ctx.fillText(p.label,q.x,q.y+.5);
+   if(p.name){ctx.font="700 13px 'Noto Sans TC',sans-serif";const w=ctx.measureText(p.name).width+12;ctx.fillStyle='rgba(255,253,246,.95)';ctx.fillRect(q.x-w/2,q.y+15,w,20);ctx.fillStyle='#2b2722';ctx.fillText(p.name,q.x,q.y+25.5)}});
+  return this.cv.toDataURL('image/jpeg',.85)}
  addSource(id,o){this.fc=o.data}addLayer(){}
  getSource(id){return id==='route'?{setData:d=>{this.fc=d;this._drawRoute()}}:null}
  getCenter(){return L2(this.cx,this.cy)}
@@ -698,16 +713,23 @@ $('confirm').addEventListener('click',async()=>{const st=day().stops;if(st.lengt
   markers.forEach(m=>m.remove());markers.clear();render(true)});
 // ---------- 匯出 PDF：整理所有天數的行程表，交給瀏覽器的「列印 → 另存為 PDF」 ----------
 $('pdf').addEventListener('click',async()=>{const b=$('pdf');b.disabled=true;b.textContent='整理中…';
+  // 用一張畫面外的地圖替每一天畫路線圖
+  let om=null,box=null;const mapImg=async(st,legs)=>{try{if(!box){box=document.createElement('div');box.style.cssText='position:fixed;left:-12000px;top:0;width:1000px;height:620px;visibility:hidden';document.body.appendChild(box);
+      om=new maplibregl.Map({container:box,center:[+st[0].lng,+st[0].lat],zoom:14,minZoom:7,maxZoom:18})}
+     if(st.length===1)om.easeTo({center:[+st[0].lng,+st[0].lat],zoom:15.5,duration:0});else{const bb=new maplibregl.LngLatBounds();st.forEach(s=>bb.extend([+s.lng,+s.lat]));legs.forEach(L=>L&&L.geo&&L.geo.forEach(c=>bb.extend(c)));om.fitBounds(bb,{padding:{top:60,bottom:70,left:60,right:60},maxZoom:16,duration:0})}
+     return await om.toImage({route:legs.map(L=>L&&L.geo?{coords:L.geo,mode:L.mode}:null).filter(Boolean),pins:st.map((s,i)=>({lng:+s.lng,lat:+s.lat,label:String(i+1),name:s.name,color:CATS[s.cat||'sight'][1]}))})}catch(e){console.warn(e);return null}};
   try{let h=`<h1>${esc(S.title||'我的行程')}</h1><p class="meta">共 ${S.days.length} 天・匯出時間 ${new Date().toLocaleString('zh-TW',{hour12:false})}</p>`;
-   for(let di=0;di<S.days.length;di++){const d=S.days[di],st=d.stops||[];h+=`<h2>第 ${di+1} 天</h2>`;
-    if(!st.length){h+='<p class="meta">這一天還沒有點位。</p>';continue}
+    for(let di=0;di<S.days.length;di++){const d=S.days[di],st=d.stops||[];b.textContent=`整理第 ${di+1} 天…`;h+=`<section class="day"><h2>第 ${di+1} 天</h2>`;
+    if(!st.length){h+='<p class="meta">這一天還沒有點位。</p></section>';continue}
     const legs=await Promise.all(st.slice(0,-1).map((s,i)=>route(s,st[i+1],s.mode||d.mode||'walk').catch(()=>null)));
     let t=toMin(d.start),tot=0,dist=0;let rows='';
     st.forEach((s,i)=>{const arr=t,dep=arr+(+s.stay||0);const L=legs[i],m=s.mode||d.mode||'walk';
      const nxt=i<st.length-1?(L?`${MODES[m].n} ${dur(L.sec)}・${km(L.m)}`:`${MODES[m].n}（路線算不出）`):'—';
      rows+=`<tr><td>${hhmm(arr)}</td><td><b>${esc(s.name)}</b></td><td>${(+s.stay||0)?dur((+s.stay)*60):'—'}</td><td>${hhmm(dep)}</td><td>${nxt}</td></tr>`;
      t=dep+(L?L.sec/60:0);if(L){tot+=L.sec;dist+=L.m}});
-    h+=`<p class="meta">出發 ${hhmm(toMin(d.start))}・結束約 ${hhmm(t)}・${st.length} 站・移動共 ${dur(tot||60)}（${km(dist)}）</p><table><thead><tr><th>抵達</th><th>地點</th><th>停留</th><th>離開</th><th>前往下一站</th></tr></thead><tbody>${rows}</tbody></table>`}
+    const img=await mapImg(st,legs.map((L,i)=>L&&{geo:L.geo,mode:st[i].mode||d.mode||'walk'}));
+    h+=`<p class="meta">出發 ${hhmm(toMin(d.start))}・結束約 ${hhmm(t)}・${st.length} 站・移動共 ${dur(tot||60)}（${km(dist)}）</p>${img?`<img class="map" src="${img}" alt="第 ${di+1} 天路線圖">`:''}<table><thead><tr><th>抵達</th><th>地點</th><th>停留</th><th>離開</th><th>前往下一站</th></tr></thead><tbody>${rows}</tbody></table></section>`}
+   if(box)box.remove();
    h+=`<p class="meta" style="margin-top:12pt">車程為估計值，以實際路況為準。</p>`;
    let pa=document.getElementById('printArea');if(!pa){pa=document.createElement('div');pa.id='printArea';document.body.appendChild(pa)}pa.innerHTML=h;
    const old=document.title;document.title=(S.title||'行程')+'_行程表';
