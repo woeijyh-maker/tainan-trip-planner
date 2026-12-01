@@ -342,7 +342,14 @@ class Marker{constructor(o={}){this.el=o.element||document.createElement('div');
  _pos(){if(!this.m||!this.p)return;const q=this.m.project(this.p);const t=this.anchor==='bottom'?'translate(-50%,-100%)':'translate(-50%,-50%)';
   this.el.style.transform=`translate(${q.x.toFixed(1)}px,${q.y.toFixed(1)}px) ${t}`}}
 class Popup{constructor(o={}){this.close=o.closeOnClick!==false;this.el=document.createElement('div');this.el.className='sv-pop maplibregl-popup-content';this.el.style.cssText='position:absolute;left:0;top:0;pointer-events:auto;box-shadow:0 4px 14px -4px #0006;z-index:3'}
- setLngLat(p){this.p=p;return this}setDOMContent(n){this.el.innerHTML='';this.el.appendChild(n);return this}
+ setLngLat(p){this.p=p;return this}
+ setDOMContent(n){this.el.innerHTML='';this.el.appendChild(n);
+  // 右上角的關閉鈕
+  const x=document.createElement('button');x.type='button';x.setAttribute('aria-label','關閉');x.textContent='×';
+  x.style.cssText='position:absolute;top:4px;right:4px;width:28px;height:28px;border:0;border-radius:50%;background:transparent;color:#6b5a48;font:400 22px/26px sans-serif;cursor:pointer;padding:0';
+  x.onmouseenter=()=>x.style.background='#0000000f';x.onmouseleave=()=>x.style.background='transparent';
+  x.onclick=e=>{e.stopPropagation();this.remove()};this.el.appendChild(x);
+  if(!this.el.style.paddingRight)this.el.style.paddingRight='34px';return this}
  addTo(m){if(m.pop)m.pop.remove();this.m=m;m.pop=this;m.ov.appendChild(this.el);this._pos();return this}
  remove(){if(this.m&&this.m.pop===this)this.m.pop=null;this.el.remove()}
  _pos(){const q=this.m.project(this.p);this.el.style.transform=`translate(${q.x.toFixed(1)}px,${q.y.toFixed(1)}px) translate(-50%,calc(-100% - 12px))`}}
