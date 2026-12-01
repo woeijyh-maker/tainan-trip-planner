@@ -712,31 +712,68 @@ function tripFocus(i,fromMap){if(!TV)return;const s=TV.st[i];if(!s)return;
 $('confirm').addEventListener('click',async()=>{const st=day().stops;if(st.length<2){toast('至少要有兩個點位才能看路線圖');return}$('confirm').disabled=true;$('confirm').textContent='計算路線中…';
   const R=await computeDay();$('confirm').disabled=false;$('confirm').textContent='確定行程・看路線圖';if(R.err){toast(R.err);return}S.view='trip';save();sel=null;
   markers.forEach(m=>m.remove());markers.clear();render(true)});
-// ---------- 匯出 PDF：整理所有天數的行程表，交給瀏覽器的「列印 → 另存為 PDF」 ----------
+// ---------- 匯出 PDF：在瀏覽器裡直接產生 PDF 檔（每頁是一張畫好的圖），手機、LINE 內建瀏覽器也能用 ----------
 $('pdf').addEventListener('click',async()=>{const b=$('pdf');b.disabled=true;b.textContent='整理中…';
   // 用一張畫面外的地圖替每一天畫路線圖
   let om=null,box=null;const mapImg=async(st,legs)=>{try{if(!box){box=document.createElement('div');box.style.cssText='position:fixed;left:-12000px;top:0;width:1000px;height:620px;visibility:hidden';document.body.appendChild(box);
       om=new maplibregl.Map({container:box,center:[+st[0].lng,+st[0].lat],zoom:14,minZoom:7,maxZoom:18})}
      if(st.length===1)om.easeTo({center:[+st[0].lng,+st[0].lat],zoom:15.5,duration:0});else{const bb=new maplibregl.LngLatBounds();st.forEach(s=>bb.extend([+s.lng,+s.lat]));legs.forEach(L=>L&&L.geo&&L.geo.forEach(c=>bb.extend(c)));om.fitBounds(bb,{padding:{top:60,bottom:70,left:60,right:60},maxZoom:16,duration:0})}
-     return await om.toImage({route:legs.map(L=>L&&L.geo?{coords:L.geo,mode:L.mode}:null).filter(Boolean),pins:st.map((s,i)=>({lng:+s.lng,lat:+s.lat,label:String(i+1),name:s.name,color:CATS[s.cat||'sight'][1]}))})}catch(e){console.warn(e);return null}};
-  try{let h=`<h1>${esc(S.title||'我的行程')}</h1><p class="meta">共 ${S.days.length} 天・匯出時間 ${new Date().toLocaleString('zh-TW',{hour12:false})}</p>`;
-    for(let di=0;di<S.days.length;di++){const d=S.days[di],st=d.stops||[];b.textContent=`整理第 ${di+1} 天…`;h+=`<section class="day"><h2>第 ${di+1} 天</h2>`;
-    if(!st.length){h+='<p class="meta">這一天還沒有點位。</p></section>';continue}
+     const url=await om.toImage({route:legs.map(L=>L&&L.geo?{coords:L.geo,mode:L.mode}:null).filter(Boolean),pins:st.map((s,i)=>({lng:+s.lng,lat:+s.lat,label:String(i+1),name:s.name,color:CATS[s.cat||'sight'][1]}))});
+     const im=new Image();im.src=url;await im.decode();return im}catch(e){console.warn(e);return null}};
+  try{
+   // ---- 版面：A4 直式，每頁 1240×1754 像素 ----
+   const PW=1240,PH=1754,M=80,F="'Noto Sans TC','PingFang TC','Microsoft JhengHei',sans-serif";const pages=[];let cv,ctx,y;
+   const newPage=()=>{cv=document.createElement('canvas');cv.width=PW;cv.height=PH;ctx=cv.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,PW,PH);ctx.textBaseline='top';ctx.fillStyle='#222';y=M;pages.push(cv)};
+   const txt=(t,x,sz,w,col)=>{ctx.font=`${w||400} ${sz}px ${F}`;ctx.fillStyle=col||'#222';ctx.fillText(t,x,y)};
+   const fit=(t,max,sz,w)=>{ctx.font=`${w||400} ${sz}px ${F}`;if(ctx.measureText(t).width<=max)return t;let a=[...t];while(a.length&&ctx.measureText(a.join('')+'…').width>max)a.pop();return a.join('')+'…'};
+   newPage();txt(S.title||'我的行程',M,48,700);y+=66;txt(`共 ${S.days.length} 天・匯出時間 ${new Date().toLocaleString('zh-TW',{hour12:false})}`,M,22,400,'#666');y+=50;
+   const COLS=[[M,110,'抵達'],[M+110,400,'地點'],[M+510,140,'停留'],[M+650,110,'離開'],[M+760,PW-M-(M+760),'前往下一站']];
+   const head=()=>{ctx.fillStyle='#f3ecdc';ctx.fillRect(M,y-6,PW-2*M,42);COLS.forEach(([x,w,t])=>txt(t,x+8,22,700));y+=46};
+   for(let di=0;di<S.days.length;di++){const d=S.days[di],st=d.stops||[];b.textContent=`整理第 ${di+1} 天…`;
+    if(di>0)newPage();txt(`第 ${di+1} 天`,M,38,700,'#c84a36');y+=56;
+    if(!st.length){txt('這一天還沒有點位。',M,24,400,'#666');y+=40;continue}
     const legs=await Promise.all(st.slice(0,-1).map((s,i)=>route(s,st[i+1],s.mode||d.mode||'walk').catch(()=>null)));
-    let t=toMin(d.start),tot=0,dist=0;let rows='';
+    let t=toMin(d.start),tot=0,dist=0;const rows=[];
     st.forEach((s,i)=>{const arr=t,dep=arr+(+s.stay||0);const L=legs[i],m=s.mode||d.mode||'walk';
-     const nxt=i<st.length-1?(L?`${MODES[m].n} ${dur(L.sec)}・${km(L.m)}`:`${MODES[m].n}（路線算不出）`):'—';
-     rows+=`<tr><td>${hhmm(arr)}</td><td><b>${esc(s.name)}</b></td><td>${(+s.stay||0)?dur((+s.stay)*60):'—'}</td><td>${hhmm(dep)}</td><td>${nxt}</td></tr>`;
+     rows.push([hhmm(arr),s.name,(+s.stay||0)?dur((+s.stay)*60):'—',hhmm(dep),i<st.length-1?(L?`${MODES[m].n} ${dur(L.sec)}・${km(L.m)}`:`${MODES[m].n}（路線算不出）`):'—']);
      t=dep+(L?L.sec/60:0);if(L){tot+=L.sec;dist+=L.m}});
+    txt(`出發 ${hhmm(toMin(d.start))}・結束約 ${hhmm(t)}・${st.length} 站・移動共 ${dur(tot||60)}（${km(dist)}）`,M,22,400,'#666');y+=46;
     const img=await mapImg(st,legs.map((L,i)=>L&&{geo:L.geo,mode:st[i].mode||d.mode||'walk'}));
-    h+=`<p class="meta">出發 ${hhmm(toMin(d.start))}・結束約 ${hhmm(t)}・${st.length} 站・移動共 ${dur(tot||60)}（${km(dist)}）</p>${img?`<img class="map" src="${img}" alt="第 ${di+1} 天路線圖">`:''}<table><thead><tr><th>抵達</th><th>地點</th><th>停留</th><th>離開</th><th>前往下一站</th></tr></thead><tbody>${rows}</tbody></table></section>`}
+    if(img){const w=PW-2*M,h=Math.round(w*img.height/img.width);ctx.drawImage(img,M,y,w,h);ctx.strokeStyle='#bbb';ctx.lineWidth=2;ctx.strokeRect(M,y,w,h);y+=h+30}
+    head();
+    rows.forEach((r,ri)=>{if(y>PH-M-50){newPage();txt(`第 ${di+1} 天（續）`,M,30,700,'#c84a36');y+=50;head()}
+     COLS.forEach(([x,w],ci)=>txt(fit(String(r[ci]),w-16,22,ci===1?700:400),x+8,22,ci===1?700:400));y+=40;ctx.strokeStyle='#ddd';ctx.lineWidth=1.5;ctx.beginPath();ctx.moveTo(M,y-8);ctx.lineTo(PW-M,y-8);ctx.stroke()});
+   }
+   if(y>PH-M-40)newPage();y+=20;txt('車程為估計值，以實際路況為準。',M,20,400,'#888');
    if(box)box.remove();
-   h+=`<p class="meta" style="margin-top:12pt">車程為估計值，以實際路況為準。</p>`;
-   let pa=document.getElementById('printArea');if(!pa){pa=document.createElement('div');pa.id='printArea';document.body.appendChild(pa)}pa.innerHTML=h;
-   const old=document.title;document.title=(S.title||'行程')+'_行程表';
-   try{window.print()}catch(e){toast('這個畫面無法列印，請用一般瀏覽器開啟後再匯出')}
-   setTimeout(()=>{document.title=old},1000);toast('在列印視窗選「另存為 PDF」即可存檔')}
-  catch(e){toast('匯出失敗：'+(e.message||e))}finally{b.disabled=false;b.textContent='匯出 PDF'}});
+   // ---- 組成 PDF（每頁一張 JPEG）----
+   b.textContent='產生 PDF…';const enc=new TextEncoder(),parts=[],offs=[];let len=0;const put=x=>{const u=typeof x==='string'?enc.encode(x):x;parts.push(u);len+=u.length};
+   const jpgs=[];for(const c of pages){const bl=await new Promise(r=>c.toBlob(r,'image/jpeg',0.82));jpgs.push(new Uint8Array(await bl.arrayBuffer()))}
+   const n=pages.length,obj=i=>{offs[i]=len;put(`${i} 0 obj\n`)};put('%PDF-1.4\n%\xE2\xE3\xCF\xD3\n');
+   obj(1);put('<< /Type /Catalog /Pages 2 0 R >>\nendobj\n');
+   obj(2);put(`<< /Type /Pages /Count ${n} /Kids [${pages.map((_,i)=>`${3+i*3} 0 R`).join(' ')}] >>\nendobj\n`);
+   pages.forEach((c,i)=>{const p=3+i*3,cs=p+1,im=p+2,cmd=`q 595.28 0 0 841.89 0 0 cm /Im0 Do Q`;
+    obj(p);put(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595.28 841.89] /Resources << /XObject << /Im0 ${im} 0 R >> >> /Contents ${cs} 0 R >>\nendobj\n`);
+    obj(cs);put(`<< /Length ${cmd.length} >>\nstream\n${cmd}\nendstream\nendobj\n`);
+    obj(im);put(`<< /Type /XObject /Subtype /Image /Width ${c.width} /Height ${c.height} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${jpgs[i].length} >>\nstream\n`);put(jpgs[i]);put('\nendstream\nendobj\n')});
+   const xref=len,N=3+n*3;put(`xref\n0 ${N}\n0000000000 65535 f \n`+offs.slice(1,N).map(o=>String(o).padStart(10,'0')+' 00000 n \n').join('')+`trailer\n<< /Size ${N} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF`);
+   const name=(S.title||'行程').replace(/[\\/:*?"<>|]/g,'')+'_行程表.pdf',file=new File(parts,name,{type:'application/pdf'});pdfReady(file)}
+  catch(e){console.warn(e);toast('匯出失敗：'+(e.message||e))}finally{b.disabled=false;b.textContent='匯出 PDF'}});
+// PDF 做好後跳出小視窗：手機用「分享／儲存」，電腦用「下載」；LINE 等內建瀏覽器不能下載時可以「開啟」再存
+function pdfReady(file){const url=URL.createObjectURL(file);let dlg=document.getElementById('pdfdlg');if(dlg)dlg.remove();
+  dlg=document.createElement('div');dlg.id='pdfdlg';dlg.setAttribute('role','dialog');dlg.setAttribute('aria-label','PDF 已完成');
+  dlg.style.cssText='position:fixed;inset:0;z-index:200;background:#0006;display:grid;place-items:center;padding:16px';
+  const canShare=!!(navigator.canShare&&navigator.canShare({files:[file]}));
+  dlg.innerHTML=`<div style="background:#fffdf6;border-radius:14px;padding:18px;max-width:340px;width:100%;box-shadow:0 10px 30px #0005;font:15px 'Noto Sans TC',sans-serif;color:#2b2722">
+   <b style="font-size:17px">PDF 已完成</b><p style="margin:6px 0 12px;color:#6b5a48;font-size:13.5px">${esc(file.name)}（${Math.max(1,Math.round(file.size/1024))} KB）</p>
+   <div style="display:grid;gap:8px">${canShare?'<button class="btn primary" type="button" data-a="share">分享／儲存到檔案</button>':''}
+   <a class="btn${canShare?'':' primary'}" href="${url}" download="${esc(file.name)}" style="text-align:center;text-decoration:none">下載 PDF</a>
+   <a class="btn" href="${url}" target="_blank" rel="noopener" style="text-align:center;text-decoration:none">開啟 PDF</a>
+   <button class="btn" type="button" data-a="close">關閉</button></div>
+   <p style="margin:10px 0 0;color:#8a7a62;font-size:12px">在 LINE 裡如果都沒反應，請點右上角「⋯」選「以預設瀏覽器開啟」後再匯出。</p></div>`;
+  document.body.appendChild(dlg);
+  dlg.addEventListener('click',async e=>{const a=e.target.closest('[data-a]');if(e.target===dlg||(a&&a.dataset.a==='close')){dlg.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);return}
+   if(a&&a.dataset.a==='share'){try{await navigator.share({files:[file],title:file.name})}catch(err){if(err.name!=='AbortError')toast('無法分享，請改用「下載」或「開啟」')}}})}
 $('backEdit').addEventListener('click',()=>{stopPlay();moverOff();S.view='edit';save();markers.forEach(m=>m.remove());markers.clear();render(false)});
 $('play').addEventListener('click',togglePlay);$('mplay').addEventListener('click',togglePlay);
 ['slower','mslower'].forEach(id=>$(id).addEventListener('click',()=>setSpeed(-1)));['faster','mfaster'].forEach(id=>$(id).addEventListener('click',()=>setSpeed(1)));
