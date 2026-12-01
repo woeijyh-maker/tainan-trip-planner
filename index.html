@@ -295,7 +295,7 @@ class Map{
   // 文字（固定螢幕大小）
   ctx.setTransform(dpr,0,0,dpr,0,0);const boxes=[],hit=(x,y,w,h)=>{for(const b of boxes)if(x<b[0]+b[2]&&x+w>b[0]&&y<b[1]+b[3]&&y+h>b[1])return true;boxes.push([x,y,w,h]);return false};
   const P=(x,y)=>[(x-this.cx)*s+W/2,(y-this.cy)*s+H/2];const halo=(t,x,y)=>{ctx.lineWidth=3.5;ctx.strokeStyle='rgba(250,244,230,.95)';ctx.strokeText(t,x,y);ctx.fillText(t,x,y)};
-  ctx.textAlign='center';ctx.textBaseline='middle';
+  ctx.textAlign='center';ctx.textBaseline='middle';this.labs=[];
   if(z<12.5){ctx.font="700 15px 'LXGW WenKai TC','Noto Sans TC'";ctx.fillStyle='#9a8a6c';for(const n in BASE.nb){let best=null;for(const f of BASE.nb[n])if(!best||(f.b[2]-f.b[0])>(best.b[2]-best.b[0]))best=f;const b=best.b;
     const cx=Math.max(v[0]+60/s,Math.min(v[2]-60/s,Math.max(b[0],Math.min(b[2],this.cx)))),cy=Math.max(v[1]+40/s,Math.min(v[3]-40/s,Math.max(b[1],Math.min(b[3],this.cy))));
     let ok=false;for(const f of BASE.nb[n]){const g=f.g;let c=false;for(let i=0,j=g.length-2;i<g.length;j=i,i+=2){const yi=g[i+1],yj=g[j+1];if((yi>cy)!==(yj>cy)&&cx<(g[j]-g[i])*(cy-yi)/(yj-yi)+g[i])c=!c}if(c)ok=true}
@@ -311,7 +311,8 @@ class Map{
   {const vis=r=>{const b=r.b;return !(b[2]<v[0]||b[0]>v[2]||b[3]<v[1]||b[1]>v[3])};const ld=BASE.regions.some(r=>r.st===1&&vis(r)),bad=BASE.regions.some(r=>r.st===3&&vis(r));
    if(ld||bad){const t=ld?'這一帶的街道資料下載中…':'這一帶的街道需要網路才能顯示';ctx.font="600 13px 'Noto Sans TC'";const w=ctx.measureText(t).width+24;ctx.fillStyle='rgba(255,250,240,.92)';ctx.fillRect(W/2-w/2,H-40,w,26);ctx.fillStyle='#6b5a48';ctx.fillText(t,W/2,H-27)}}
   if(z>=15.6){ctx.font="500 11.5px 'Noto Sans TC'";for(const p of BASE.pois){const [x,y]=P(p.x,p.y);if(x<0||y<0||x>W||y>H)continue;const w=ctx.measureText(p.n).width;if(hit(x-w/2,y+2,w,13))continue;
-    ctx.fillStyle=p.c==='place_of_worship'?'#b5523b':'#8a5a3a';ctx.beginPath();ctx.arc(x,y-4,3.2,0,7);ctx.fill();halo(p.n,x,y+9)}}
+    ctx.fillStyle=p.c==='place_of_worship'?'#b5523b':'#8a5a3a';ctx.beginPath();ctx.arc(x,y-4,3.2,0,7);ctx.fill();halo(p.n,x,y+9);
+    this.labs.push({x0:x-w/2-8,y0:y-12,x1:x+w/2+8,y1:y+19,n:p.n,ll:L2(p.x,p.y)})}}
  }
  _drawRoute(){const pt=([lng,lat])=>W2(lng,lat).map(v=>v.toFixed(1)).join(' ');const col={walk:'#3f7fb3',bike:'#5f8a3c',bus:'#c28a2c'};
   this.gr.innerHTML=(this.fc&&this.fc.features||[]).map(f=>{const d='M'+f.geometry.coordinates.map(pt).join('L');const c=col[f.properties&&f.properties.mode]||'#c84a36';
@@ -325,7 +326,7 @@ class Map{
    if(ptr.size===2&&pinch){const [p,q]=[...ptr.values()];const d=Math.hypot(p.x-q.x,p.y-q.y);this.z=Math.max(this.min,Math.min(this.max,pinch.z+Math.log2(d/pinch.d)));this._draw();return}
    if(last){const s=sOf(this.z);this.cx-=(e.clientX-last.x)/s;this.cy-=(e.clientY-last.y)/s;last={x:e.clientX,y:e.clientY};this._draw()}});
   const up=e=>{const wasTap=tap&&ptr.size===1&&Math.hypot(e.clientX-tap.x,e.clientY-tap.y)<7;ptr.delete(e.pointerId);if(ptr.size<2)pinch=null;if(!ptr.size)last=null;
-   if(wasTap&&e.type==='pointerup'){const r=el.getBoundingClientRect();const ll=this.unproject(e.clientX-r.left,e.clientY-r.top);if(this.pop&&this.pop.close)this.pop.remove();(this.h.click||[]).forEach(f=>f({lngLat:ll,originalEvent:e}))}tap=null};
+   if(wasTap&&e.type==='pointerup'){const r=el.getBoundingClientRect();const px=e.clientX-r.left,py=e.clientY-r.top,ll=this.unproject(px,py);if(this.pop&&this.pop.close)this.pop.remove();const label=(this.labs||[]).find(b=>px>=b.x0&&px<=b.x1&&py>=b.y0&&py<=b.y1)||null;(this.h.click||[]).forEach(f=>f({lngLat:ll,originalEvent:e,label}))}tap=null};
   el.addEventListener('pointerup',up);el.addEventListener('pointercancel',up);
   el.addEventListener('wheel',e=>{e.preventDefault();const r=el.getBoundingClientRect(),mx=e.clientX-r.left,my=e.clientY-r.top;const before=this.unproject(mx,my);
    this.z=Math.max(this.min,Math.min(this.max,this.z-e.deltaY*0.0022));const s=sOf(this.z),[bx,by]=W2(before.lng,before.lat);this.cx=bx-(mx-el.clientWidth/2)/s;this.cy=by-(my-el.clientHeight/2)/s;this._draw()},{passive:false})}
@@ -435,7 +436,7 @@ function initMap(){
     map.addLayer({id:'route-halo',type:'line',source:'route',layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':'#fff','line-width':8,'line-opacity':.9}});
     map.addLayer({id:'route',type:'line',source:'route',layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':['match',['get','mode'],'walk','#3f7fb3','bike','#5f8a3c','bus','#c28a2c','#c84a36'],'line-width':4,'line-dasharray':[2,1.4]}});
     drawMap(true);loadBase()});
-  map.on('click',e=>{if(S.view==='trip')return;if(e.originalEvent.target.closest&&e.originalEvent.target.closest('.pin'))return;addAt(e.lngLat)});
+  map.on('click',e=>{if(e.originalEvent.target.closest&&e.originalEvent.target.closest('.pin'))return;if(e.label){askAdd(e.label);return}if(S.view==='trip')return;addAt(e.lngLat)});
 }
 function pinSVG(n,c){return `<svg viewBox="0 0 34 42" aria-hidden="true"><path d="M17 41C17 41 3 25 3 15a14 14 0 0 1 28 0c0 10-14 26-14 26z" fill="${c}" stroke="#fff" stroke-width="2.5"/><circle cx="17" cy="15" r="9" fill="#fff"/><text x="17" y="19.5" text-anchor="middle" font-family="Noto Sans TC" font-weight="700" font-size="12" fill="${c}">${n}</text></svg>`}
 function drawMap(fit){
@@ -468,6 +469,14 @@ function addAt(ll){
   const go=()=>{addStop({name:inp.value.trim()||'自訂點位',lng:ll.lng,lat:ll.lat});pop.remove()};
   box.querySelector('button').onclick=go;inp.addEventListener('keydown',e=>{if(e.key==='Enter')go()});
 }
+// 點地圖上的地標名稱：先問要不要加入行程
+function askAdd(L){
+  const pop=new maplibregl.Popup({closeOnClick:true,maxWidth:'260px'}).setLngLat(L.ll);
+  const box=document.createElement('div');box.className='pop';
+  box.innerHTML=`<b>${esc(L.n)}</b><br>確定要加入第 ${S.cur+1} 天的行程嗎？<div class="row"><button class="btn primary" type="button" data-ok>加入行程</button><button class="btn" type="button" data-no>取消</button></div>`;
+  pop.setDOMContent(box).addTo(map);setTimeout(()=>box.querySelector('[data-ok]').focus(),50);
+  box.querySelector('[data-ok]').onclick=()=>{pop.remove();addStop({name:L.n,lng:L.ll.lng,lat:L.ll.lat})};
+  box.querySelector('[data-no]').onclick=()=>pop.remove()}
 function addStop(p){const st=day().stops;const s={id:uid(),name:p.name,lng:+p.lng,lat:+p.lat,stay:p.stay??60,cat:p.cat||'sight',mode:null};
   st.push(s);sel=s.id;save();render(true);toast(`已加入第 ${st.length} 站：${s.name}`)}
 // ---------- 搜尋 ----------
