@@ -278,7 +278,7 @@ class Map{
   const busy=()=>{if(!BASE.ready)return true;const v=view();return BASE.regions.some(r=>(r.st===0.5||r.st===1)&&!(r.b[2]<v[0]||r.b[0]>v[2]||r.b[3]<v[1]||r.b[1]>v[3]))};
   while(busy()&&Date.now()-t0<15000)await new Promise(r=>setTimeout(r,200));
   this._full();const ctx=this.ctx,dpr=Math.min(2,window.devicePixelRatio||1);ctx.setTransform(dpr,0,0,dpr,0,0);ctx.lineCap='round';ctx.lineJoin='round';
-  const col={walk:'#3f7fb3',bike:'#5f8a3c',bus:'#c28a2c'};
+  const col={walk:'#3f7fb3',bike:'#5f8a3c',bus:'#c28a2c',ferry:'#2f7fa8',plane:'#6b5a9a'};
   for(const f of o.route||[]){const P=f.coords.map(c=>this.project(c));if(P.length<2)continue;const path=()=>{ctx.beginPath();P.forEach((p,i)=>i?ctx.lineTo(p.x,p.y):ctx.moveTo(p.x,p.y))};
    path();ctx.setLineDash([]);ctx.strokeStyle='rgba(255,255,255,.95)';ctx.lineWidth=9;ctx.stroke();path();ctx.setLineDash([10,6]);ctx.strokeStyle=col[f.mode]||'#c84a36';ctx.lineWidth=4.5;ctx.stroke()}
   ctx.setLineDash([]);ctx.textAlign='center';ctx.textBaseline='middle';
@@ -359,7 +359,7 @@ class Map{
     this.labs.push({x0:x-w/2-8,y0:y-12,x1:x+w/2+8,y1:y+19,n:p.n,ll:L2(p.x,p.y)})}}
  }
  // 路線用螢幕座標畫（每次移動地圖都重算），避免長距離路線在縮放比例很小時被瀏覽器略過
- _drawRoute(){const W=this.el.clientWidth,H=this.el.clientHeight,s=sOf(this.z),cx=this.cx,cy=this.cy;const col={walk:'#3f7fb3',bike:'#5f8a3c',bus:'#c28a2c'};
+ _drawRoute(){const W=this.el.clientWidth,H=this.el.clientHeight,s=sOf(this.z),cx=this.cx,cy=this.cy;const col={walk:'#3f7fb3',bike:'#5f8a3c',bus:'#c28a2c',ferry:'#2f7fa8',plane:'#6b5a9a'};
   this.gr.innerHTML=(this.fc&&this.fc.features||[]).map(f=>{let d='',lx=1e9,ly=1e9;const C=f.geometry.coordinates;
    C.forEach(([lng,lat],i)=>{const [wx,wy]=W2(lng,lat),x=(wx-cx)*s+W/2,y=(wy-cy)*s+H/2;if(i&&i<C.length-1&&Math.abs(x-lx)<1&&Math.abs(y-ly)<1)return;d+=(d?'L':'M')+x.toFixed(1)+' '+y.toFixed(1);lx=x;ly=y});
    if(!d)return'';const c=col[f.properties&&f.properties.mode]||'#c84a36';
@@ -407,7 +407,7 @@ const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const TAINAN={center:[120.2045,22.9935],bounds:[[117.9,21.7],[122.3,26.5]],bbox:'118.1,21.85,122.05,26.4',vb:'118.1,26.4,122.05,21.85'};
 const inTN=(lng,lat)=>lng>118.1&&lng<122.05&&lat>21.85&&lat<26.4;
-const MODES={walk:{n:'步行',svc:'routed-foot',f:1},scooter:{n:'機車',svc:'routed-car',f:1},car:{n:'開車',svc:'routed-car',f:1},bus:{n:'公車',svc:'routed-car',f:1.5,add:480},bike:{n:'單車',svc:'routed-bike',f:1}};
+const MODES={walk:{n:'步行',svc:'routed-foot',f:1},scooter:{n:'機車',svc:'routed-car',f:1},car:{n:'開車',svc:'routed-car',f:1},bus:{n:'公車',svc:'routed-car',f:1.5,add:480},bike:{n:'單車',svc:'routed-bike',f:1},ferry:{n:'搭船',sea:1},plane:{n:'飛機',sea:1}};
 const CATS={sight:['景點','#5f8a3c'],food:['美食','#c84a36'],shop:['購物','#c28a2c'],stay:['住宿','#6b5a9a'],other:['其他','#3f7fb3']};
 const CHIPS=['祀典武廟','臺南車站'];
 const toast=t=>{const e=$('toast');e.textContent=t;e.classList.add('on');clearTimeout(toast.h);toast.h=setTimeout(()=>e.classList.remove('on'),2200)};
@@ -438,7 +438,13 @@ function carRoute(a,b){const k=keyOf(a,b);if(RC.has(k))return Promise.resolve(RC
     try{RCs[k]=R;sessionStorage.setItem('tn-rc2',JSON.stringify(RCs))}catch(e){}return R})();
   RC.set(k,p);p.catch(()=>RC.delete(k));return p}
 // 步行 4.5 km/h、單車 14 km/h 用路線距離換算；機車用開車時間；公車＝開車 ×1.5＋候車 8 分（500 公尺內改步行）
-async function route(a,b,m){const B=await carRoute(a,b);const d=B.m;let sec;
+// 跨海交通：沒有道路可算，用兩點間的弧線與大約速度估計（船約每小時 30 公里＋候船 15 分；飛機約每小時 500 公里＋報到登機 40 分）
+function seaRoute(a,b,m){const R=6371000,r=x=>x*Math.PI/180,la1=r(+a.lat),la2=r(+b.lat),dla=la2-la1,dlo=r(+b.lng-+a.lng);
+  const d=2*R*Math.asin(Math.sqrt(Math.sin(dla/2)**2+Math.cos(la1)*Math.cos(la2)*Math.sin(dlo/2)**2));
+  const k=m==='plane'?.12:.04,mx=(+a.lng+ +b.lng)/2,my=(+a.lat+ +b.lat)/2,px=-(+b.lat-+a.lat)*k,py=(+b.lng-+a.lng)*k,geo=[];
+  for(let i=0;i<=40;i++){const t=i/40,u=1-t;geo.push([u*u*+a.lng+2*u*t*(mx+px)+t*t*+b.lng,u*u*+a.lat+2*u*t*(my+py)+t*t*+b.lat])}
+  const sec=m==='plane'?d/139+2400:d/8.3+900;return{sec,m:d,geo,delay:0,est:true}}
+async function route(a,b,m){if(MODES[m]&&MODES[m].sea)return seaRoute(a,b,m);const B=await carRoute(a,b);const d=B.m;let sec;
   if(m==='walk')sec=d/1.25;else if(m==='bike')sec=d/3.9;else if(m==='bus')sec=d<500?d/1.25:B.sec*1.5+480;else if(m==='scooter')sec=B.sec*.95;else sec=B.sec;
   return{sec,m:d,geo:B.geo,delay:m==='car'||m==='scooter'?B.delay:0}}
 // ---------- 時間 ----------
@@ -487,7 +493,7 @@ function initMap(){
   }catch(e){showMsg('這個瀏覽器無法顯示地圖（需要支援 WebGL）。行程表仍可編輯。');return}
   map.addControl(new maplibregl.NavigationControl({showCompass:false}),'top-right');
   map.on('load',()=>{mapOK=true;showMsg('');
-    map.addSource('route',{type:'geojson',data:{type:'FeatureCollection',features:[]}});
+    map.addSource('route',{type:'geojson',data:{type:'FeatureCollection',features:lastFeats}});
     map.addLayer({id:'route-halo',type:'line',source:'route',layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':'#fff','line-width':8,'line-opacity':.9}});
     map.addLayer({id:'route',type:'line',source:'route',layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':['match',['get','mode'],'walk','#3f7fb3','bike','#5f8a3c','bus','#c28a2c','#c84a36'],'line-width':4,'line-dasharray':[2,1.4]}});
     drawMap(true);loadBase()});
@@ -508,7 +514,8 @@ function drawMap(fit){
 }
 function fitDay(){if(!mapOK)return;const st=day().stops;if(!st.length)return;if(st.length===1){map.easeTo({center:[st[0].lng,st[0].lat],zoom:16});return}
   const b=new maplibregl.LngLatBounds();st.forEach(s=>b.extend([s.lng,s.lat]));map.fitBounds(b,{padding:{top:60,bottom:90,left:50,right:60},maxZoom:16.5,duration:600})}
-function setRoute(feats){if(mapOK&&map.getSource('route'))map.getSource('route').setData({type:'FeatureCollection',features:feats})}
+// 記住最後一次的路線；地圖還沒準備好時，等它好了再畫上去
+let lastFeats=[];function setRoute(feats){lastFeats=feats;if(mapOK&&map.getSource('route'))map.getSource('route').setData({type:'FeatureCollection',features:feats})}
 // ---------- 新增點位 ----------
 async function reverseName(ll){
   if(!await mcpReady()){try{const r=await fetch(`https://photon.komoot.io/reverse?lang=default&lon=${ll.lng}&lat=${ll.lat}&limit=1`);const j=await r.json();const p=j.features&&j.features[0]&&j.features[0].properties;
@@ -569,7 +576,7 @@ async function render(fit){
         <button class="ib" data-mv="-1" type="button" aria-label="往前移"${i?'':' disabled'}>↑</button><button class="ib" data-mv="1" type="button" aria-label="往後移"${i<st.length-1?'':' disabled'}>↓</button><button class="ib del" data-del type="button" aria-label="刪除">✕</button></div></li>`);
       if(i<st.length-1){const L=legs[i];let info;
         if(L.r){t+=L.r.sec/60;tot+=L.r.sec;dist+=L.r.m;info=`<span class="r">${dur(L.r.sec)}</span><span>${km(L.r.m)}</span>`}
-        else if(L.err){bad++;info=`<span class="err">算不出路線（${esc(L.err)}）</span><button class="chip" data-retry type="button">重試</button>`}
+        else if(L.err){bad++;info=`<span class="err">算不出路線（${esc(L.err)}）。如果要跨海，請改選「搭船」或「飛機」。</span><button class="chip" data-retry type="button">重試</button>`}
         else{pend++;info='<span>計算中…</span>'}
         rows.push(`<li class="leg" data-leg="${i}"><span class="modes" role="group" aria-label="第 ${i+1} 段交通方式">${Object.entries(MODES).map(([k,v])=>`<button type="button" data-mode="${k}" aria-pressed="${L.m===k}">${v.n}</button>`).join('')}</span>${info}</li>`)}});
     $('stops').innerHTML=rows.join('');
@@ -628,7 +635,7 @@ async function computeDay(){const d=day(),st=d.stops;const legs=await Promise.al
   st.forEach((s,i)=>{arr.push(t);t+=(+s.stay||0);dep.push(t);if(i<L.length)t+=L[i].sec/60});return{d,st,legs:L,arr,dep,end:dep[dep.length-1]}}
 function stripPos(n){const xs=[70,210,350],P=[];for(let i=0;i<n;i++){const r=Math.floor(i/3),c=i%3,col=r%2?2-c:c;P.push({x:xs[col],y:62+r*122,r,col})}return P}
 function drawStrip(){const {st,legs,arr,dep}=TV,P=stripPos(st.length),H=P[P.length-1].y+70;const sv=$('strip');sv.setAttribute('viewBox',`0 0 420 ${H}`);
-  let g='';legs.forEach((L,i)=>{const a=P[i],b=P[i+1],mx=(a.x+b.x)/2,my=(a.y+b.y)/2,c=L.mode==='walk'?'#3f7fb3':L.mode==='bike'?'#5f8a3c':L.mode==='bus'?'#c28a2c':'#c84a36';
+  let g='';legs.forEach((L,i)=>{const a=P[i],b=P[i+1],mx=(a.x+b.x)/2,my=(a.y+b.y)/2,c=L.mode==='walk'?'#3f7fb3':L.mode==='bike'?'#5f8a3c':L.mode==='bus'?'#c28a2c':L.mode==='ferry'?'#2f7fa8':L.mode==='plane'?'#6b5a9a':'#c84a36';
     const lab=`${MODES[L.mode].n} ${dur(L.sec)}`,w=[...lab].length*11.5+14;
     g+=`<g class="sleg" data-leg="${i}"><path d="M${a.x} ${a.y}L${b.x} ${b.y}" stroke="${c}" stroke-width="4" stroke-dasharray="7 5" fill="none" stroke-linecap="round"/>
      <rect x="${a.r===b.r?mx-w/2:(a.col===2?a.x-w-12:a.x+12)}" y="${a.r===b.r?my+10:my+6}" width="${w}" height="21" rx="10" fill="#fffdf6" stroke="${c}" stroke-width="1.5"/><text x="${a.r===b.r?mx:(a.col===2?a.x-12-w/2:a.x+12+w/2)}" y="${a.r===b.r?my+25:my+21}" text-anchor="middle" font-size="12" font-weight="700" fill="${c}">${esc(lab)}</text></g>`});
@@ -660,6 +667,8 @@ function spriteSVG(mode,ph,moving){const b=moving?Math.abs(Math.sin(ph*3))*1.6:0
   const wheel=(x,r)=>`<circle cx="${x}" cy="${-r}" r="${r}" fill="#2b2722"/><circle cx="${x}" cy="${-r}" r="${r*.4}" fill="#d9d2c4"/>`;
   if(mode==='scooter')return `<g transform="translate(0 ${-b*.5})">${wheel(-11,5)}${wheel(12,5)}<path d="M-14 -9h18l6-10h4l-4 12h-24z" fill="#c84a36"/><rect x="-6" y="-29" width="9" height="14" rx="3" fill="#3f7fb3"/><circle cx="-1" cy="-34" r="6" fill="#e8c46a" stroke="#2b2722" stroke-width="1"/><path d="M3-22l9 3" stroke="#2b2722" stroke-width="2"/></g>`;
   if(mode==='bus')return `<g transform="translate(0 ${-b*.4})"><rect x="-30" y="-30" width="60" height="24" rx="5" fill="#e8b84a" stroke="#8a5a3a" stroke-width="1.5"/>${[-24,-12,0,12].map(x=>`<rect x="${x}" y="-26" width="9" height="8" rx="1.5" fill="#cfe6ee"/>`).join('')}<rect x="23" y="-26" width="5" height="14" rx="1" fill="#cfe6ee"/>${wheel(-17,5)}${wheel(18,5)}</g>`;
+  if(mode==='plane')return `<g transform="translate(0 ${-14-b*2})"><path d="M-26 0q0-5 6-5h30q10 0 14 5q-4 5-14 5h-30q-6 0-6-5z" fill="#f4f1ea" stroke="#5a5048" stroke-width="1.3"/><path d="M-4-4l-10-14h7l14 14zM-4 4l-10 14h7l14-14z" fill="#6b5a9a"/><path d="M-26 0l-5-10h6l6 7z" fill="#6b5a9a"/>${[-8,-2,4,10].map(x=>`<circle cx="${x}" cy="-1" r="1.6" fill="#8fc4d6"/>`).join('')}</g>`;
+  if(mode==='ferry'){const w=moving?Math.sin(ph*4)*1.5:0;return `<g transform="translate(0 ${w})"><path d="M-30-10h60l-9 12h-42z" fill="#2f7fa8" stroke="#1d4f6a" stroke-width="1.3"/><rect x="-16" y="-22" width="28" height="12" rx="2" fill="#f4f1ea" stroke="#5a5048"/>${[-12,-5,2].map(x=>`<rect x="${x}" y="-19" width="5" height="5" rx="1" fill="#8fc4d6"/>`).join('')}<rect x="4" y="-31" width="6" height="9" fill="#c84a36"/><path d="M-36 4q6-4 12 0t12 0t12 0t12 0t12 0t12 0" stroke="#8fc4d6" stroke-width="2" fill="none"/></g>`}
   if(mode==='bike')return `<g transform="translate(0 ${-b*.5})">${wheel(-11,6)}${wheel(11,6)}<path d="M-11-6l8-11h12l2 11M-3-17l-2-4" stroke="#5f8a3c" stroke-width="2.2" fill="none"/><rect x="-6" y="-33" width="9" height="13" rx="3" fill="#3f7fb3"/><circle cx="-1" cy="-37" r="5.5" fill="#f1c9a5" stroke="#2b2722" stroke-width="1"/></g>`;
   return `<g transform="translate(0 ${-b*.4})"><path d="M-24-8v-9q0-4 4-5l7-8h17l8 8h8q4 1 4 5v9z" fill="#c84a36" stroke="#7d2a1d" stroke-width="1.3"/><path d="M-10-28h12v6h-17zM6-28l6 6H6z" fill="#cfe6ee"/>${wheel(-14,5.5)}${wheel(16,5.5)}</g>`}
 function orient(mode,ang){if(mode==='walk')return `scale(${Math.cos(ang*Math.PI/180)<0?-1:1} 1)`;let f=1,t=ang;if(Math.cos(ang*Math.PI/180)<-.05){f=-1;t=ang-180}t=((t+540)%360)-180;t=Math.max(-30,Math.min(30,t));return `rotate(${t.toFixed(1)}) scale(${f} 1)`}
