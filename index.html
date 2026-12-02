@@ -93,7 +93,7 @@ ol.tt{list-style:none;padding:0;margin:12px 0 0}
 ol.tt li{display:grid;grid-template-columns:64px 1fr;gap:2px 10px;padding:8px 6px;border-top:1px dashed var(--line);cursor:pointer;border-radius:8px}
 ol.tt li.sel{background:var(--memo)}
 ol.tt .t{font-weight:700;font-variant-numeric:tabular-nums}
-ol.tt .mv{grid-column:2;color:var(--mute);font-size:13px}
+ol.tt .mv{grid-column:2;color:var(--mute);font-size:13px}ol.tt .cw{grid-column:2}label.cost{display:inline-flex;align-items:center;gap:4px;font-size:12.5px;color:var(--mute);cursor:text}label.cost input{width:84px;padding:3px 6px;border:1px solid var(--line);border-radius:6px;font:inherit;font-size:13px;color:var(--ink,#2b2722);background:#fff}ol.tt li.tot{display:block;cursor:default;background:var(--memo);border-top:2px solid var(--line);margin-top:6px;padding:10px}ol.tt li.tot b{display:block;font-size:15px}ol.tt li.tot b.grand{margin-top:8px;color:var(--stamp)}ol.tt li.tot span{display:block;font-size:12.5px;color:var(--mute)}
 .mapplay{position:absolute;left:12px;bottom:28px;z-index:3;display:flex;gap:6px;align-items:flex-end;right:60px}
 .mapplay button{width:46px;height:42px;border:0;border-radius:11px;background:var(--stamp);color:#fff;font:700 16px "Noto Sans TC";box-shadow:0 2px 6px -2px #0006;cursor:pointer}
 .mapplay button.ms,.mapplay button#mstop{background:#fffdf6;color:var(--ink);font-size:14px}
@@ -639,10 +639,20 @@ function drawStrip(){const {st,legs,arr,dep}=TV,P=stripPos(st.length),H=P[P.leng
      <text x="${p.x}" y="${p.y+40}" text-anchor="middle" font-size="13" font-weight="700" fill="#2b2722" font-family="LXGW WenKai TC">${esc(shortN(s.name,7))}</text>
      <text x="${p.x}" y="${p.y+55}" text-anchor="middle" font-size="11" fill="#7a6a55">${(+s.stay||0)?'停留 '+dur((+s.stay)*60):''}</text></g>`});
   sv.innerHTML=g+'<g id="stripme"></g>'}
-function drawTT(){const {st,legs,arr,dep}=TV;$('tt').innerHTML=st.map((s,i)=>`<li data-i="${i}"><span class="t">${hhmm(arr[i])}</span><span><b>${esc(s.name)}</b>${(+s.stay||0)?`・停留 ${dur(s.stay*60)}（到 ${hhmm(dep[i])}）`:''}</span>${legs[i]?`<span class="mv">↓ ${MODES[legs[i].mode].n} ${dur(legs[i].sec)}・${km(legs[i].m)}</span>`:''}</li>`).join('')}
+// ---------- 花費：每站的花費、每段路的車資，算當天與全部天數的合計 ----------
+const money=n=>'NT$ '+Math.round(+n||0).toLocaleString('zh-TW');
+const dayCost=d=>{const st=d.stops||[];let a=0,f=0;st.forEach((s,i)=>{a+=+s.cost||0;if(i<st.length-1)f+=+s.fare||0});return{a,f,t:a+f}};
+function costHTML(){const c=dayCost(day());let h=`<b>第 ${S.cur+1} 天花費合計 ${money(c.t)}</b><span>（點位花費 ${money(c.a)}＋車資 ${money(c.f)}）</span>`;
+  if(S.days.length>1&&S.cur===S.days.length-1){const T=S.days.reduce((x,d)=>{const k=dayCost(d);return{a:x.a+k.a,f:x.f+k.f,t:x.t+k.t}},{a:0,f:0,t:0});
+   h+=`<b class="grand">全部 ${S.days.length} 天總花費 ${money(T.t)}</b><span>（點位花費 ${money(T.a)}＋車資 ${money(T.f)}）</span>`}
+  else if(S.days.length>1)h+=`<span>總行程合計會顯示在最後一天（第 ${S.days.length} 天）。</span>`;return h}
+function drawTT(){const {st,legs,arr,dep}=TV;const num=(k,i,v,l)=>`<label class="cost">${l} NT$<input type="number" inputmode="numeric" min="0" step="10" data-${k}="${i}" value="${+v||''}" placeholder="0" aria-label="${l}（新台幣）"></label>`;
+  $('tt').innerHTML=st.map((s,i)=>`<li data-i="${i}"><span class="t">${hhmm(arr[i])}</span><span><b>${esc(s.name)}</b>${(+s.stay||0)?`・停留 ${dur(s.stay*60)}（到 ${hhmm(dep[i])}）`:''}</span><span class="cw">${num('cost',i,s.cost,'花費')}</span>${legs[i]?`<span class="mv">↓ ${MODES[legs[i].mode].n} ${dur(legs[i].sec)}・${km(legs[i].m)} ${num('fare',i,s.fare,'車資')}</span>`:''}</li>`).join('')+`<li class="tot" id="ttTot">${costHTML()}</li>`;
+  updCost()}
+function updCost(){const t=$('ttTot');if(t)t.innerHTML=costHTML();const c=dayCost(day());if(TV)$('tvsum').textContent=`出發 ${hhmm(TV.arr[0])}・結束約 ${hhmm(TV.end)}・${TV.st.length} 站・花費 ${money(c.t)}`}
 async function renderTrip(fit){stopPlay();renderDays();$('tvh').textContent=`第 ${S.cur+1} 天路線`;$('playnow').textContent='路線計算中…';$('strip').innerHTML='';$('tt').innerHTML='';
   const R=await computeDay();if(R.err){toast(R.err);S.view='edit';save();return render()}TV=R;drawStrip();drawTT();selStart=null;playUI();
-  $('tvsum').textContent=`出發 ${hhmm(R.arr[0])}・結束約 ${hhmm(R.end)}・${R.st.length} 站`;$('playnow').textContent='按播放開始；點路線圖或地圖上的站點可以查看那一站。';
+  updCost();$('playnow').textContent='按播放開始；點路線圖或地圖上的站點可以查看那一站。';
   drawMap(false);setRoute(R.legs.map(L=>({type:'Feature',properties:{mode:L.mode},geometry:{type:'LineString',coordinates:L.geo}})));if(fit!==false)fitDay()}
 // ---- 交通工具圖（朝右，原點在地面中央） ----
 function spriteSVG(mode,ph,moving){const b=moving?Math.abs(Math.sin(ph*3))*1.6:0;
@@ -727,7 +737,7 @@ $('pdf').addEventListener('click',async()=>{const b=$('pdf');b.disabled=true;b.t
    const txt=(t,x,sz,w,col)=>{ctx.font=`${w||400} ${sz}px ${F}`;ctx.fillStyle=col||'#222';ctx.fillText(t,x,y)};
    const fit=(t,max,sz,w)=>{ctx.font=`${w||400} ${sz}px ${F}`;if(ctx.measureText(t).width<=max)return t;let a=[...t];while(a.length&&ctx.measureText(a.join('')+'…').width>max)a.pop();return a.join('')+'…'};
    newPage();txt(S.title||'我的行程',M,48,700);y+=66;txt(`共 ${S.days.length} 天・匯出時間 ${new Date().toLocaleString('zh-TW',{hour12:false})}`,M,22,400,'#666');y+=50;
-   const COLS=[[M,110,'抵達'],[M+110,400,'地點'],[M+510,140,'停留'],[M+650,110,'離開'],[M+760,PW-M-(M+760),'前往下一站']];
+   const COLS=[[M,100,'抵達'],[M+100,330,'地點'],[M+430,120,'停留'],[M+550,100,'離開'],[M+650,130,'花費'],[M+780,PW-M-(M+780),'前往下一站']];let GA=0,GF=0;
    const head=()=>{ctx.fillStyle='#f3ecdc';ctx.fillRect(M,y-6,PW-2*M,42);COLS.forEach(([x,w,t])=>txt(t,x+8,22,700));y+=46};
    for(let di=0;di<S.days.length;di++){const d=S.days[di],st=d.stops||[];b.textContent=`整理第 ${di+1} 天…`;
     if(di>0)newPage();txt(`第 ${di+1} 天`,M,38,700,'#c84a36');y+=56;
@@ -735,7 +745,8 @@ $('pdf').addEventListener('click',async()=>{const b=$('pdf');b.disabled=true;b.t
     const legs=await Promise.all(st.slice(0,-1).map((s,i)=>route(s,st[i+1],s.mode||d.mode||'walk').catch(()=>null)));
     let t=toMin(d.start),tot=0,dist=0;const rows=[];
     st.forEach((s,i)=>{const arr=t,dep=arr+(+s.stay||0);const L=legs[i],m=s.mode||d.mode||'walk';
-     rows.push([hhmm(arr),s.name,(+s.stay||0)?dur((+s.stay)*60):'—',hhmm(dep),i<st.length-1?(L?`${MODES[m].n} ${dur(L.sec)}・${km(L.m)}`:`${MODES[m].n}（路線算不出）`):'—']);
+     const fare=i<st.length-1&&(+s.fare||0)?`・車資 ${money(s.fare)}`:'';
+     rows.push([hhmm(arr),s.name,(+s.stay||0)?dur((+s.stay)*60):'—',hhmm(dep),(+s.cost||0)?money(s.cost):'—',i<st.length-1?(L?`${MODES[m].n} ${dur(L.sec)}・${km(L.m)}${fare}`:`${MODES[m].n}（路線算不出）${fare}`):'—']);
      t=dep+(L?L.sec/60:0);if(L){tot+=L.sec;dist+=L.m}});
     txt(`出發 ${hhmm(toMin(d.start))}・結束約 ${hhmm(t)}・${st.length} 站・移動共 ${dur(tot||60)}（${km(dist)}）`,M,22,400,'#666');y+=46;
     const img=await mapImg(st,legs.map((L,i)=>L&&{geo:L.geo,mode:st[i].mode||d.mode||'walk'}));
@@ -743,7 +754,9 @@ $('pdf').addEventListener('click',async()=>{const b=$('pdf');b.disabled=true;b.t
     head();
     rows.forEach((r,ri)=>{if(y>PH-M-50){newPage();txt(`第 ${di+1} 天（續）`,M,30,700,'#c84a36');y+=50;head()}
      COLS.forEach(([x,w],ci)=>txt(fit(String(r[ci]),w-16,22,ci===1?700:400),x+8,22,ci===1?700:400));y+=40;ctx.strokeStyle='#ddd';ctx.lineWidth=1.5;ctx.beginPath();ctx.moveTo(M,y-8);ctx.lineTo(PW-M,y-8);ctx.stroke()});
+    {const c=dayCost(d);GA+=c.a;GF+=c.f;if(y>PH-M-90)newPage();y+=14;txt(`第 ${di+1} 天花費合計 ${money(c.t)}`,M,26,700);y+=38;txt(`點位花費 ${money(c.a)}＋車資 ${money(c.f)}`,M,20,400,'#666');y+=34;}
    }
+   if(S.days.length>1){if(y>PH-M-110)newPage();y+=16;txt(`全部 ${S.days.length} 天總花費 ${money(GA+GF)}`,M,30,700,'#c84a36');y+=44;txt(`點位花費 ${money(GA)}＋車資 ${money(GF)}`,M,20,400,'#666');y+=34}
    if(y>PH-M-40)newPage();y+=20;txt('車程為估計值，以實際路況為準。',M,20,400,'#888');
    if(box)box.remove();
    // ---- 組成 PDF（每頁一張 JPEG）----
@@ -784,7 +797,9 @@ $('play').addEventListener('click',togglePlay);$('mplay').addEventListener('clic
 $('stopP').addEventListener('click',stopPlay);$('mstop').addEventListener('click',stopPlay);
 $('strip').addEventListener('click',e=>{const g=e.target.closest('.snode');if(g)tripFocus(+g.dataset.i,false)});
 $('strip').addEventListener('keydown',e=>{const g=e.target.closest('.snode');if(g&&(e.key==='Enter'||e.key===' ')){e.preventDefault();tripFocus(+g.dataset.i,false)}});
-$('tt').addEventListener('click',e=>{const li=e.target.closest('li[data-i]');if(li)tripFocus(+li.dataset.i,false)});
+$('tt').addEventListener('click',e=>{if(e.target.closest('label.cost,input'))return;const li=e.target.closest('li[data-i]');if(li)tripFocus(+li.dataset.i,false)});
+$('tt').addEventListener('input',e=>{const el=e.target,st=day().stops;const k=el.dataset.cost!==undefined?'cost':el.dataset.fare!==undefined?'fare':null;if(!k)return;
+  const s=st[+el.dataset[k]];if(!s)return;const v=Math.max(0,Math.round(+el.value||0));if(v)s[k]=v;else delete s[k];save();updCost()});
 initMap();render(true);
 }
 </script>
