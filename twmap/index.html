@@ -111,37 +111,54 @@ LM.forEach(([n,lng,lat,s],i)=>{const [x,y]=W2(lng,lat),g=mk('g',{});mk('use',{hr
  const hw=Math.max(20,n.length*7+2);add(x,y,g,{box:[-hw,-30,hw*2,58],pr:i<26?90-i*.01:(i<34?89-i*.01:84-i*.01),minK:i<26?0:.004})});
 TN.stops.forEach(([n,x,y],i)=>{const g=mk('g',{});mk('circle',{r:11,fill:'#c84a36',stroke:'#fff','stroke-width':2.5},g);const t=mk('text',{'text-anchor':'middle','dominant-baseline':'central','font-size':12,'font-weight':700,fill:'#fff','font-family':'Noto Sans TC'},g);t.textContent=i+1;g.dataset.dx=16;g.dataset.dy=-16;add(x,y,g,{minK:.02,pr:100})});
 let ORDER=[];const reorder=()=>{ORDER=[...items].sort((a,b)=>b.pr-a.pr)};reorder();
-// ---- 縣市細節：拉近才載入 ----
+// ---- 縣市細節：拉近才載入（分兩層：主要道路與水域先來，小路、點綴、路名放大後才載入）----
 const CTY={},cty=$('cty');
-function loadCounty(k){if(CTY[k])return;const c=CTY[k]={state:'loading'};showLoad(1);
+const P_=(d,stroke,w,extra={})=>mk('path',Object.assign({d,fill:'none',stroke,'stroke-linecap':'round','stroke-linejoin':'round',style:`stroke-width:var(${w})`},extra));
+function loadCounty(k){if(CTY[k])return;const c=CTY[k]={state:'loading',cells:{}};showLoad(1);
  fetch(BASE_URL+k+'.json').then(r=>{if(!r.ok)throw 0;return r.json()}).then(d=>{
   const g=mk('g',{},cty);c.g=g;
-  mk('path',{d:d.water,fill:'var(--water)'},g);
-  const rv=mk('path',{d:d.rivers,fill:'none',stroke:'var(--water)','stroke-linecap':'round','stroke-linejoin':'round'},g);
-  const se=mk('path',{d:d.sec,fill:'none',stroke:'var(--secE)','stroke-linecap':'round','stroke-linejoin':'round'},g),me=mk('path',{d:d.main,fill:'none',stroke:'var(--roadE)','stroke-linecap':'round','stroke-linejoin':'round'},g);
-  const sr=mk('path',{d:d.sec,fill:'none',stroke:'var(--sec)','stroke-linecap':'round','stroke-linejoin':'round'},g),mr=mk('path',{d:d.main,fill:'none',stroke:'var(--road)','stroke-linecap':'round','stroke-linejoin':'round'},g);
-  const dg=mk('g',{},g);const put=(s,id)=>{const a=s?s.split(' ').map(Number):[];for(let i=0;i<a.length;i+=2)mk('use',{href:id,x:a[i]-25,y:a[i+1]-30,width:50,height:50},dg)};put(d.tree,'#il-treeS');put(d.house,'#il-house');
-  Object.assign(c,{state:'ok',rv,se,me,sr,mr,dg});
+  for(const cl of d.cells){const cg=mk('g',{},g),o={b:cl.b,g:cg};
+   if(cl.water)mk('path',{d:cl.water,fill:'var(--water)'},cg);
+   if(cl.rivers)cg.appendChild(P_(cl.rivers,'var(--water)','--wr'));
+   o.anchor=mk('g',{},cg);// 小路放這裡，才會在主要道路下面
+   if(cl.main){cg.appendChild(P_(cl.main,'var(--roadE)','--wmE'));cg.appendChild(P_(cl.main,'var(--road)','--wm'))}
+   o.deco=mk('g',{},cg);c.cells[cl.b.join(',')]=o}
+  c.state='ok';
   d.dist.forEach(([n,x,y])=>add(x,y,txt(n,15,'#e0a080',{sw:4}),{minK:.012,maxK:.4,box:tbox(n,15),pr:55,c:k}));
+  reorder();if($('treal').getAttribute('aria-pressed')==='true')loadReal(k);showLoad(-1);commit()}).catch(()=>{c.state='err';showLoad(-1)})}
+function loadFine(k){const c=CTY[k];if(!c||c.state!=='ok'||c.fine)return;c.fine='loading';showLoad(1);
+ fetch(BASE_URL+k+'_b.json').then(r=>r.json()).then(d=>{
+  for(const cl of d.cells){const o=c.cells[cl.b.join(',')];if(!o)continue;
+   if(cl.sec){o.anchor.appendChild(P_(cl.sec,'var(--secE)','--wsE'));o.anchor.appendChild(P_(cl.sec,'var(--sec)','--ws'))}
+   const put=(s,id)=>{const a=s?s.split(' ').map(Number):[];for(let i=0;i<a.length;i+=2)mk('use',{href:id,x:a[i]-25,y:a[i+1]-30,width:50,height:50},o.deco)};put(cl.tree,'#il-treeS');put(cl.house,'#il-house')}
   d.rl.forEach(([n,x,y,a,cl])=>add(x,y,txt(n,11.5,'var(--rlab)',{w:500,sw:3.5,rot:a}),{minK:cl<=3?.06:.14,box:tbox(n,11.5,a),pr:cl<=3?30:20,c:k}));
-  reorder();if($('treal').getAttribute('aria-pressed')==='true')loadReal(k);showLoad(-1);draw()}).catch(()=>{c.state='err';showLoad(-1)})}
-function loadReal(k){const c=CTY[k];if(!c||c.real)return;c.real=1;fetch(BASE_URL+k+'_real.json').then(r=>r.json()).then(d=>{c.realP=mk('path',{d:d.real},$('realG'))})}
+  c.fine='ok';reorder();showLoad(-1);commit()}).catch(()=>{c.fine=null;showLoad(-1)})}
 let nLoad=0;function showLoad(d){nLoad+=d;$('load').classList.toggle('on',nLoad>0)}
 // ---- 視角 ----
 const wrap=$('wrap');let cx=0,cy=0,k=.001;const KMAX=.8,KMIN=()=>Math.min(innerWidth,innerHeight)/600000;
 const fitTW=()=>{const a=W2(119.95,25.35),b=W2(122.05,21.85),W=innerWidth,H=innerHeight-120;k=Math.min(W/(b[0]-a[0]),H/(b[1]-a[1]));cx=(a[0]+b[0])/2;cy=(a[1]+b[1])/2+40/k;draw()};
 const goTN=()=>{const a=W2(120.153,23.0),b=W2(120.219,22.99);k=Math.min(innerWidth/(b[0]-a[0]),.12);cx=(a[0]+b[0])/2;cy=(a[1]+b[1])/2;draw()};
-function draw(){const W=innerWidth,H=innerHeight;k=Math.max(KMIN(),Math.min(KMAX,k));
+let ccx=0,ccy=0,ck=1,idleT=0;const svg=$('map');svg.style.transformOrigin='50% 50%';svg.style.willChange='transform';
+function draw(){k=Math.max(KMIN(),Math.min(KMAX,k));const s=k/ck;
+ if(!pts.size&&!wheeling){commit();return}
+ svg.style.transform=`translate(${((ccx-cx)*k).toFixed(1)}px,${((ccy-cy)*k).toFixed(1)}px) scale(${s.toFixed(4)})`;
+ if(pop)placePop();if(s>2.5||s<.4)commit()}
+let wheeling=false;
+function commit(){const W=innerWidth,H=innerHeight;k=Math.max(KMIN(),Math.min(KMAX,k));ccx=cx;ccy=cy;ck=k;svg.style.transform='';
  $('world').setAttribute('transform',`matrix(${k},0,0,${k},${W/2-cx*k},${H/2-cy*k})`);
  $('waves').setAttribute('patternTransform',`translate(${((W/2-cx*k)%34).toFixed(1)} ${((H/2-cy*k)%18).toFixed(1)})`);
- const f=Math.pow(k/.05,.42),sw=(e,w)=>e.setAttribute('stroke-width',w.toFixed(2));
+ const f=Math.pow(k/.05,.42),sw=(e,w)=>e.setAttribute('stroke-width',w.toFixed(2)),wl=$('world').style;
+ wl.setProperty('--wm',(5.5*f).toFixed(2)+'px');wl.setProperty('--wmE',(5.5*f+3).toFixed(2)+'px');wl.setProperty('--ws',(2.6*f).toFixed(2)+'px');wl.setProperty('--wsE',(2.6*f+2.2).toFixed(2)+'px');wl.setProperty('--wr',Math.max(1.2,45*k).toFixed(2)+'px');
  sw($('hwE'),Math.max(1.6,7*f+3));sw($('hwR'),Math.max(.9,7*f));
  sw($('routeE'),2.6*f+2.2);sw($('routeR'),2.6*f);sw($('route'),Math.max(2.5,2*f));
  $('route').style.display=$('routeE').style.display=$('routeR').style.display=k>.01?'':'none';
  const v=[cx-W/2/k,cy-H/2/k,cx+W/2/k,cy+H/2/k],detail=k>=.006;
- if(detail)for(const [key,b] of Object.entries(OV.counties))if(b[0]<v[2]+2000&&b[2]>v[0]-2000&&b[1]<v[3]+2000&&b[3]>v[1]-2000)loadCounty(key);
- for(const [key,c] of Object.entries(CTY)){if(c.state!=='ok')continue;const b=OV.counties[key],inView=b[0]<v[2]&&b[2]>v[0]&&b[1]<v[3]&&b[3]>v[1];c.vis=detail&&inView;c.g.style.display=c.vis?'':'none';if(!c.vis)continue;
-  sw(c.me,5.5*f+3);sw(c.mr,5.5*f);sw(c.se,2.6*f+2.2);sw(c.sr,2.6*f);c.se.style.display=c.sr.style.display=k>=.02?'':'none';sw(c.rv,Math.max(1.2,45*k));c.dg.style.display=k>=.12?'':'none'}
+ const isIn=b=>b[0]<v[2]&&b[2]>v[0]&&b[1]<v[3]&&b[3]>v[1];
+ if(detail)Object.entries(OV.counties).filter(([key,b])=>isIn(b)).sort((a,b)=>Math.hypot((a[1][0]+a[1][2])/2-cx,(a[1][1]+a[1][3])/2-cy)-Math.hypot((b[1][0]+b[1][2])/2-cx,(b[1][1]+b[1][3])/2-cy)).forEach(([key])=>loadCounty(key));
+ const fine=k>=.03,deco=k>=.12;
+ for(const [key,c] of Object.entries(CTY)){if(c.state!=='ok')continue;c.vis=detail&&isIn(OV.counties[key]);c.g.style.display=c.vis?'':'none';if(!c.vis)continue;
+  if(fine)loadFine(key);
+  for(const o of Object.values(c.cells)){const on=isIn(o.b);if(on!==o.on){o.g.style.display=on?'':'none';o.on=on}if(on){o.anchor.style.display=fine?'':'none';o.deco.style.display=deco?'':'none'}}}
  const P=(x,y)=>[(x-cx)*k+W/2,(y-cy)*k+H/2],boxes=[];const hit=b=>{for(const c of boxes)if(b[0]<c[0]+c[2]&&b[0]+b[2]>c[0]&&b[1]<c[1]+c[3]&&b[1]+b[3]>c[1])return true;return false};
  for(const it of ORDER){let vis=k>=it.minK&&k<it.maxK&&(!it.c||CTY[it.c].vis);let x,y;
   if(vis){[x,y]=P(it.x,it.y);vis=x>-80&&y>-60&&x<W+80&&y<H+60}
@@ -157,9 +174,9 @@ wrap.addEventListener('pointermove',e=>{if(!pts.has(e.pointerId))return;const p=
  if(pts.size===1){cx-=(nx-p[0])/k;cy-=(ny-p[1])/k;moved+=Math.abs(nx-p[0])+Math.abs(ny-p[1])}
  else{const o=[...pts.entries()].find(([i])=>i!==e.pointerId)[1];const d0=Math.hypot(p[0]-o[0],p[1]-o[1]),d1=Math.hypot(nx-o[0],ny-o[1]);if(d0>0)zoomAt((nx+o[0])/2,(ny+o[1])/2,d1/d0);moved+=99}
  pts.set(e.pointerId,[nx,ny]);req()});
-const up=e=>{if(!pts.has(e.pointerId))return;pts.delete(e.pointerId);if(!pts.size&&moved<6)tap(e.clientX,e.clientY)};
-wrap.addEventListener('pointerup',up);wrap.addEventListener('pointercancel',e=>pts.delete(e.pointerId));
-wrap.addEventListener('wheel',e=>{e.preventDefault();zoomAt(e.clientX,e.clientY,Math.exp(-e.deltaY*.0015));req()},{passive:false});
+const up=e=>{if(!pts.has(e.pointerId))return;pts.delete(e.pointerId);if(!pts.size){if(moved<6)tap(e.clientX,e.clientY);else commit()}};
+wrap.addEventListener('pointerup',up);wrap.addEventListener('pointercancel',e=>{pts.delete(e.pointerId);if(!pts.size)commit()});
+wrap.addEventListener('wheel',e=>{e.preventDefault();wheeling=true;zoomAt(e.clientX,e.clientY,Math.exp(-e.deltaY*.0015));req();clearTimeout(idleT);idleT=setTimeout(()=>{wheeling=false;commit()},160)},{passive:false});
 function zoomAt(sx,sy,f){const W=innerWidth,H=innerHeight,wx=cx+(sx-W/2)/k,wy=cy+(sy-H/2)/k;const nk=Math.max(KMIN(),Math.min(KMAX,k*f));cx=wx-(sx-W/2)/nk;cy=wy-(sy-H/2)/nk;k=nk}
 $('zin').onclick=()=>{zoomAt(innerWidth/2,innerHeight/2,2);draw()};$('zout').onclick=()=>{zoomAt(innerWidth/2,innerHeight/2,.5);draw()};
 $('tfit').onclick=fitTW;$('ttn').onclick=goTN;
@@ -172,10 +189,10 @@ function tap(sx,sy){const W=innerWidth,H=innerHeight,wx=cx+(sx-W/2)/k,wy=cy+(sy-
  closePop();popW=[wx,wy];pop=document.createElement('div');pop.className='pop';
  pop.innerHTML=`<b>真實座標</b><br>緯度 ${lat.toFixed(5)}，經度 ${lng.toFixed(5)}<br><span style="color:#6b5a48">距${best}約 ${bd<1000?Math.round(bd)+' 公尺':(bd/1000).toFixed(1)+' 公里'}</span><button class="x" aria-label="關閉">×</button>`;
  pop.querySelector('.x').onclick=closePop;wrap.appendChild(pop);mark=document.createElement('div');mark.className='mark';mark.innerHTML='<i></i>';wrap.appendChild(mark);placePop()}
-function placePop(){const W=innerWidth,H=innerHeight,x=(popW[0]-cx)*k+W/2,y=(popW[1]-cy)*k+H/2;mark.style.transform=`translate(${x}px,${y}px)`;
+function placePop(){const W=innerWidth,H=innerHeight,x=(popW[0]-cx)*k+W/2,y=(popW[1]-cy)*k+H/2;if(!pop)return;mark.style.transform=`translate(${x}px,${y}px)`;
  const w=pop.offsetWidth,h=pop.offsetHeight;let px=Math.max(8,Math.min(W-w-8,x-w/2)),py=y-h-16;if(py<8)py=y+16;pop.style.left=px+'px';pop.style.top=py+'px'}
 function closePop(){if(pop){pop.remove();mark.remove();pop=mark=null}}
-addEventListener('resize',draw);
+addEventListener('resize',commit);
 fitTW();if(document.fonts)document.fonts.ready.then(draw);
 </script>
 </body>
