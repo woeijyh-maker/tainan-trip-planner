@@ -42,6 +42,7 @@ h1 input:focus{outline:2px dashed var(--stamp);outline-offset:3px}
 .days button,.chip,.btn{font:inherit;cursor:pointer;border-radius:10px;border:1.5px solid #d9c7a0;background:#fffdf6;color:var(--ink);min-height:40px;padding:6px 12px;white-space:nowrap}
 .days button[aria-pressed=true]{background:var(--stamp);border-color:var(--stamp);color:#fff;font-weight:700;transform:rotate(-1.5deg)}
 .btn.primary{background:var(--stamp);border-color:var(--stamp);color:#fff;font-weight:700}
+.btn.back{background:var(--sea);border-color:var(--sea);color:#fff;font-weight:700}
 .btn:focus-visible,.days button:focus-visible,.chip:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #3f7fb3;outline-offset:2px}
 .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.toolbar{margin:2px 0 10px}#printArea{display:none}
 @media print{body>*:not(#printArea){display:none!important}#printArea{display:block!important;color:#000;background:#fff;font:12pt 'Noto Sans TC',sans-serif}#printArea h1{font-size:18pt;margin:0 0 4pt}#printArea h2{font-size:14pt;margin:14pt 0 4pt;break-after:avoid}#printArea table{width:100%;border-collapse:collapse;break-inside:auto}#printArea th,#printArea td{border-bottom:1px solid #bbb;padding:4pt 6pt;text-align:left;vertical-align:top}#printArea tr{break-inside:avoid}#printArea .meta{color:#555;font-size:10pt}#printArea img.map{display:block;width:100%;max-height:120mm;object-fit:contain;border:1px solid #bbb;border-radius:4pt;margin:4pt 0 8pt}#printArea .day+.day{break-before:page}@page{margin:14mm}}
@@ -217,7 +218,7 @@ ol.tt .mv{grid-column:2;color:var(--mute);font-size:13px}ol.tt .cw{grid-column:2
   <ol class="stops" id="stops"></ol>
   </div>
   <div id="tripView" hidden>
-   <div class="row"><button class="btn" id="backEdit" type="button">← 回到編輯</button><span class="sub" id="tvsum" style="margin:0"></span></div>
+   <div class="row"><button class="btn back" id="backEdit" type="button">← 回到編輯</button><span class="sub" id="tvsum" style="margin:0"></span></div>
    <h2 class="tvh" id="tvh">路線圖</h2>
    <div class="playbar"><button class="btn primary" id="play" type="button">▶ 播放這一天</button><span class="spdgrp" role="group" aria-label="播放速度"><button class="btn" id="slower" type="button" aria-label="調慢">− 慢</button><span class="spdv" id="speed" aria-live="polite">1×</span><button class="btn" id="faster" type="button" aria-label="調快">快 ＋</button></span><button class="btn" id="stopP" type="button" hidden>■ 停止</button></div>
    <p class="playnow" id="playnow">按播放開始；點路線圖或地圖上的站點可以查看那一站。</p>
