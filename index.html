@@ -647,6 +647,11 @@ async function route(a,b,m){if(MODES[m]&&MODES[m].sea)return seaRoute(a,b,m);con
 const toMin=t=>{const [h,m]=String(t||'09:00').split(':').map(Number);return (h||0)*60+(m||0)};
 const hhmm=m=>{m=Math.round(m);const d=Math.floor(m/1440);m=((m%1440)+1440)%1440;return `${String(Math.floor(m/60)).padStart(2,'0')}:${String(m%60).padStart(2,'0')}${d>0?`（+${d}天）`:''}`};
 // 公車交通資訊：發車時間（要等）、自填車程（取代估計）
+// 有捷運（含輕軌、單軌）的地區：[南,西,北,東]
+const MRT_AREAS=[[24.93,121.18,25.20,121.67],[24.08,120.57,24.23,120.73],[22.55,120.25,22.80,120.41],
+  [33.52,130.33,33.66,130.47],[33.82,130.85,33.90,130.90],[35.40,139.45,35.85,139.95],[34.55,135.10,35.10,135.85],[35.05,136.85,35.25,137.05],[42.98,141.28,43.12,141.43],[38.20,140.83,38.32,140.93]];
+const inMrt=p=>MRT_AREAS.some(([s,w,n,e])=>+p.lat>=s&&+p.lat<=n&&+p.lng>=w&&+p.lng<=e);
+const mrtOK=(a,b)=>inMrt(a)&&inMrt(b);
 const PT=m=>m==='bus'||m==='metro'||m==='ferry'||m==='plane';
 const KIND={ferry:'FERRY',plane:'AIRPLANE'};const legKind=a=>KIND[a.mode||day().mode]||'';
 const gdist=(a,b)=>{const r=x=>x*Math.PI/180,la1=r(+a.lat),la2=r(+b.lat);return 2*6371000*Math.asin(Math.sqrt(Math.sin((la2-la1)/2)**2+Math.cos(la1)*Math.cos(la2)*Math.sin(r(+b.lng-+a.lng)/2)**2))};
@@ -865,7 +870,7 @@ async function render(fit){syncCarry();
         if(L.r){const q=trStep(s,L.m,t,L.r.sec);t=q.t;tot+=q.sec;dist+=L.r.m;info=`${q.wait>=1?`<span class="wait">候車 ${dur(q.wait*60)}</span>`:''}${q.miss?`<span class="miss">趕不上 ${esc(s.tr.dep)} 這班（晚 ${dur(q.miss*60)}）</span>`:''}${PT(L.m)&&tqNone(s,st[i+1],tL)?`<span class="miss">無交通資訊</span><span>（暫估 ${dur(q.sec)}）</span>`:`<span class="r">${PT(L.m)&&!q.own?'約 ':''}${dur(q.sec)}</span>`}<span>${km(L.r.m)}</span>`}
         else if(L.err){bad++;info=`<span class="err">算不出路線（${esc(L.err)}）。如果要跨海，請改選「搭船」或「飛機」。</span><button class="chip" data-retry type="button">重試</button>`}
         else{pend++;info='<span>計算中…</span>'}
-        rows.push(`<li class="leg" data-leg="${i}"><span class="modes" role="group" aria-label="第 ${i+1} 段交通方式">${Object.entries(MODES).map(([k,v])=>`<button type="button" data-mode="${k}" aria-pressed="${L.m===k}">${v.n}</button>`).join('')}</span>${info}${PT(L.m)?trHTML(s,st[i+1],tL):''}</li>`)}});
+        rows.push(`<li class="leg" data-leg="${i}"><span class="modes" role="group" aria-label="第 ${i+1} 段交通方式">${Object.entries(MODES).filter(([k])=>k!=='metro'||L.m==='metro'||mrtOK(s,st[i+1])).map(([k,v])=>`<button type="button" data-mode="${k}" aria-pressed="${L.m===k}"${k==='metro'&&!mrtOK(s,st[i+1])?' title="這兩站不在捷運地區"':''}>${v.n}</button>`).join('')}</span>${info}${PT(L.m)?trHTML(s,st[i+1],tL):''}</li>`)}});
     $('stops').innerHTML=rows.join('');
     $('sum').innerHTML=`出發 <b>${hhmm(toMin(d.start))}</b>・結束約 <b>${hhmm(t)}</b>・${st.length} 站・移動共 <b>${dur(tot||60)}</b>（${km(dist)}）${lates?`・<span style="color:var(--stamp)">${lates} 站趕不上指定時間</span>`:''}${pend?'・計算中…':''}${bad?`・<span style="color:var(--stamp)">${bad} 段算不出</span>`:''}`;
     setRoute(legs.filter(L=>L.r).map(L=>({type:'Feature',properties:{mode:L.m},geometry:{type:'LineString',coordinates:L.r.geo}})))};
