@@ -91,6 +91,12 @@ ol.stops{list-style:none;margin:0;padding:0}
 .trbox .full{grid-column:1/-1}
 .trbox a{color:var(--sea);font-weight:700;text-decoration:none}
 .trbox .hint{font-size:12px;color:var(--mute)}
+.tqh{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px}.tqnav{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.tqd{flex-direction:row!important;align-items:center;gap:4px!important}.tqd input{padding:3px 5px!important;font-size:13px!important}
+.tqlist{display:flex;flex-direction:column;gap:5px}
+.tq{display:flex;flex-direction:column;align-items:flex-start;gap:1px;text-align:left;border:1.5px solid #d9c7a0;background:#fff;border-radius:9px;padding:6px 9px;cursor:pointer;font:inherit;font-size:13px;color:var(--mute)}
+.tq b{color:var(--ink);font-size:14px;font-variant-numeric:tabular-nums}.tq .ln{color:var(--ink)}.tq i{color:#c84a36;font-style:normal}
+.tq.on{border-color:var(--sea);background:#eaf2f8;box-shadow:0 0 0 1px var(--sea) inset}
 .leg .wait{color:#3f7fb3}.leg .miss{color:#c84a36;font-weight:700}
 .empty{color:var(--mute);text-align:center;padding:22px 10px;border:2px dashed var(--line);border-radius:14px;margin:10px 0}
 .foot{font-size:12px;color:var(--mute);margin-top:18px}
@@ -639,15 +645,44 @@ const trStep=(s,m,t,sec)=>{const T=(m==='bus'&&s.tr)||{};let w=0,miss=0;if(T.dep
   const sec2=+T.min>0?T.min*60:sec;return{t:t+w+sec2/60,wait:w,miss,sec:sec2,own:+T.min>0}};
 const trSum=T=>T?[T.line,T.from&&T.from+' 上車',T.dep&&T.dep+' 發車'].filter(Boolean).join('・'):'';
 const trOpen=new Set();
-function trHTML(a,b){const T=a.tr||{},op=trOpen.has(a.id),sm=trSum(a.tr);
+// ---------- 大眾運輸班次（Transitous 開放資料，免金鑰） ----------
+const TQ={},TQS={},TQK={};// TQ：查詢結果快取；TQS：每段「較早/較晚」位移（分）
+const TMODE={BUS:'公車',COACH:'客運',RAIL:'火車',REGIONAL_RAIL:'火車',REGIONAL_FAST_RAIL:'火車',LONG_DISTANCE:'火車',NIGHT_RAIL:'火車',HIGHSPEED_RAIL:'高鐵',SUBWAY:'捷運',METRO:'捷運',TRAM:'輕軌',FERRY:'船',AIRPLANE:'飛機'};
+const ymd=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+function tqDate(){let v=S.tqDate;const today=ymd(new Date());if(!v||v<today){v=today;S.tqDate=v}return v}
+const isoT=(date,m)=>{const d=new Date(`${date}T00:00:00+08:00`);return new Date(d.getTime()+m*60000).toISOString()};
+const twMin=iso=>{const d=new Date(iso);const base=new Date(`${tqDate()}T00:00:00+08:00`);return Math.round((d-base)/60000)};
+async function tqFetch(a,b,date,m,arrive){const q=`fromPlace=${a.lat},${a.lng}&toPlace=${b.lat},${b.lng}&time=${encodeURIComponent(isoT(date,m))}&arriveBy=${arrive}&numItineraries=6&searchWindow=5400`;
+  let last;for(const v of ['v5','v4','v1']){try{const r=await fetch(`https://api.transitous.org/api/${v}/plan?${q}`);if(!r.ok){last=new Error('HTTP '+r.status);continue}
+    const j=await r.json();const its=(j.itineraries||[]).filter(x=>(x.legs||[]).some(l=>l.mode&&l.mode!=='WALK'));
+    return its.map(x=>{const T=x.legs.filter(l=>l.mode!=='WALK');const walk=x.legs.filter(l=>l.mode==='WALK').reduce((s,l)=>s+(+l.duration||0),0);
+      return{s:twMin(x.startTime),e:twMin(x.endTime),walk:Math.round(walk/60),tf:+x.transfers||Math.max(0,T.length-1),
+        lines:T.map(l=>`${TMODE[l.mode]||'車'} ${l.routeShortName||l.routeLongName||l.headsign||''}`.trim()),from:(T[0].from&&T[0].from.name)||'',board:twMin(T[0].startTime)}})}
+    catch(e){last=e}}throw last||new Error('查不到')}
+function tqGet(a,b,m,arrive){const date=tqDate(),k=[a.lat,a.lng,b.lat,b.lng,date,Math.round(m),arrive].join('|');
+  if(!TQ[k]){TQ[k]={st:'load'};tqFetch(a,b,date,m,arrive).then(v=>{TQ[k]={st:'ok',v};render()}).catch(e=>{TQ[k]={st:'err',msg:String(e&&e.message||e)};render()})}return TQ[k]}
+const WK='日一二三四五六';
+function tqHTML(a,b,tL){const sh=TQS[a.id]||0,arrive=!!b.at,base=(arrive?toMin(b.at):tL)+sh,R=tqGet(a,b,base,arrive);TQK[a.id]=R;const T=a.tr||{};
+  const wd=new Date(`${tqDate()}T12:00:00+08:00`).getUTCDay();
+  let body;if(R.st==='load')body='<div class="hint">查詢班次中…</div>';
+  else if(R.st==='err')body=`<div class="hint">這裡查不到班次（${esc(R.msg)}），請改用下方 Google 地圖連結查詢。</div>`;
+  else if(!R.v.length)body='<div class="hint">這個時段附近沒有找到大眾運輸班次，可以試試「較早／較晚」或改天。</div>';
+  else body='<div class="tqlist">'+R.v.map((x,j)=>{const on=T.pick===`${x.s}|${x.e}|${x.lines.join('/')}`;const late=!arrive&&x.s<tL-1;
+    return `<button type="button" class="tq${on?' on':''}" data-tq="${j}" aria-pressed="${on}"><b>${hhmm(x.s)} → ${hhmm(x.e)}</b><span>${dur((x.e-x.s)*60)}${x.tf?`・轉乘 ${x.tf} 次`:''}${x.walk?`・步行 ${x.walk} 分`:''}${late?'・<i>比預計早出發</i>':''}</span><span class="ln">${esc(x.lines.join(' → '))}${x.from?`・${esc(x.from)} 上車 ${hhmm(x.board)}`:''}</span></button>`}).join('')+'</div>';
+  return `<div class="full tqh"><b>${arrive?`${esc(b.at)} 前抵達的班次`:`${hhmm(base)} 前後出發的班次`}</b>
+   <span class="tqnav"><button class="chip" type="button" data-tqsh="-30">較早</button><button class="chip" type="button" data-tqsh="30">較晚</button>
+   <label class="tqd">日期<input type="date" data-tqdate value="${tqDate()}"></label><span class="hint">（週${WK[wd]}班表）</span></span></div>
+   <div class="full">${body}</div>`}
+function trHTML(a,b,tL){const T=a.tr||{},op=trOpen.has(a.id),sm=trSum(a.tr);
   const g=`https://www.google.com/maps/dir/?api=1&origin=${a.lat},${a.lng}&destination=${b.lat},${b.lng}&travelmode=transit`;
   return `<button class="chip" data-tropen type="button" aria-expanded="${op}">${op?'收起交通資訊':'交通資訊'}${!op&&sm?`：${esc(sm)}`:''}</button>`+(op?`<div class="trbox">
+   ${tqHTML(a,b,tL)}
    <label>搭乘路線<input data-tr="line" value="${esc(T.line||'')}" placeholder="例：2 路、紅 3、99 台江線"></label>
    <label>上車站<input data-tr="from" value="${esc(T.from||'')}" placeholder="例：赤崁樓站"></label>
-   <label>發車時間<input type="time" data-tr="dep" value="${esc(T.dep||'')}"></label>
+   <label>出發時間<input type="time" data-tr="dep" value="${esc(T.dep||'')}"></label>
    <label>車程（分）<input type="number" inputmode="numeric" min="0" step="1" data-tr="min" value="${+T.min||''}" placeholder="不填用估計"></label>
    <div class="full"><a href="${g}" target="_blank" rel="noopener">用 Google 地圖查路線與班次 ↗</a></div>
-   <div class="full hint">填了發車時間會算進候車時間；填了車程就取代估計值。</div></div>`:'')}
+   <div class="full hint">點上面的班次會自動填好；也可以自己填。出發時間＝離開這一站的時間（含走到站牌），會算進等候時間。班次資料：Transitous／交通部 TDX 開放資料。</div></div>`:'')}
 // 指定時間：早到就等，晚到就標示晚了幾分
 const atStep=(s,i,t)=>{if(!s.at)return{arr:t,start:t,wait:0,late:0};const f=toMin(s.at);if(!i)return{arr:f,start:f,wait:0,late:0};
   let x=f;while(x+720<t)x+=1440;return t<=x?{arr:t,start:x,wait:x-t,late:0}:{arr:t,start:t,wait:0,late:Math.round(t-x)}};
@@ -814,11 +849,11 @@ async function render(fit){syncCarry();
         ${!i?'':s.at?`<span class="at on">指定<input type="time" data-f="at" value="${esc(s.at)}" aria-label="指定開始時間"><button class="ib" data-atclr type="button" aria-label="取消指定時間">✕</button></span>`:`<button class="chip" data-atset type="button" aria-label="指定這一站的開始時間">指定時間</button>`}
         <select data-f="cat" aria-label="類型">${Object.entries(CATS).map(([k,v])=>`<option value="${k}"${(s.cat||'sight')===k?' selected':''}>${v[0]}</option>`).join('')}</select>
         <button class="ib" data-mv="-1" type="button" aria-label="往前移"${i?'':' disabled'}>↑</button><button class="ib" data-mv="1" type="button" aria-label="往後移"${i<st.length-1?'':' disabled'}>↓</button><button class="ib del" data-del type="button" aria-label="刪除">✕</button></div></li>`);
-      if(i<st.length-1){const L=legs[i];let info;
+      if(i<st.length-1){const L=legs[i],tL=t;let info;
         if(L.r){const q=trStep(s,L.m,t,L.r.sec);t=q.t;tot+=q.sec;dist+=L.r.m;info=`${q.wait>=1?`<span class="wait">候車 ${dur(q.wait*60)}</span>`:''}${q.miss?`<span class="miss">趕不上 ${esc(s.tr.dep)} 這班（晚 ${dur(q.miss*60)}）</span>`:''}<span class="r">${L.m==='bus'&&!q.own?'約 ':''}${dur(q.sec)}</span><span>${km(L.r.m)}</span>`}
         else if(L.err){bad++;info=`<span class="err">算不出路線（${esc(L.err)}）。如果要跨海，請改選「搭船」或「飛機」。</span><button class="chip" data-retry type="button">重試</button>`}
         else{pend++;info='<span>計算中…</span>'}
-        rows.push(`<li class="leg" data-leg="${i}"><span class="modes" role="group" aria-label="第 ${i+1} 段交通方式">${Object.entries(MODES).map(([k,v])=>`<button type="button" data-mode="${k}" aria-pressed="${L.m===k}">${v.n}</button>`).join('')}</span>${info}${L.m==='bus'?trHTML(s,st[i+1]):''}</li>`)}});
+        rows.push(`<li class="leg" data-leg="${i}"><span class="modes" role="group" aria-label="第 ${i+1} 段交通方式">${Object.entries(MODES).map(([k,v])=>`<button type="button" data-mode="${k}" aria-pressed="${L.m===k}">${v.n}</button>`).join('')}</span>${info}${L.m==='bus'?trHTML(s,st[i+1],tL):''}</li>`)}});
     $('stops').innerHTML=rows.join('');
     $('sum').innerHTML=`出發 <b>${hhmm(toMin(d.start))}</b>・結束約 <b>${hhmm(t)}</b>・${st.length} 站・移動共 <b>${dur(tot||60)}</b>（${km(dist)}）${lates?`・<span style="color:var(--stamp)">${lates} 站趕不上指定時間</span>`:''}${pend?'・計算中…':''}${bad?`・<span style="color:var(--stamp)">${bad} 段算不出</span>`:''}`;
     setRoute(legs.filter(L=>L.r).map(L=>({type:'Feature',properties:{mode:L.m},geometry:{type:'LineString',coordinates:L.r.geo}})))};
@@ -848,8 +883,15 @@ $('start').addEventListener('change',e=>{day().start=e.target.value||'09:00';sav
 $('defmode').addEventListener('change',e=>{day().mode=e.target.value;save();render()});
 $('fit').addEventListener('click',fitDay);
 const stopsEl=$('stops');
+// 選了班次 → 自動填交通資訊（再點一次取消）
+function tqPick(st,i,j){const a=st[i],b=st[i+1];if(!b)return;const R=TQK[a.id];const x=R&&R.st==='ok'&&R.v[j];if(!x)return;
+  const key=`${x.s}|${x.e}|${x.lines.join('/')}`;if(a.tr&&a.tr.pick===key){delete a.tr;save();render();return}
+  a.tr={line:x.lines.join(' → '),...(x.from?{from:x.from}:{}),dep:hhmm(x.s).slice(0,5),min:Math.max(1,x.e-x.s),pick:key};save();render();toast(`已選 ${hhmm(x.s)} 出發的班次`)}
 stopsEl.addEventListener('click',e=>{const t=e.target;const leg=t.closest('.leg');const li=t.closest('.stop');const st=day().stops;
-  if(leg){const i=+leg.dataset.leg;if(t.closest('.trbox'))return;if(t.closest('[data-tropen]')){const id=st[i].id;trOpen.has(id)?trOpen.delete(id):trOpen.add(id);render();return}
+  if(leg){const i=+leg.dataset.leg;const tqb=t.closest('[data-tq]'),shb=t.closest('[data-tqsh]');
+    if(shb){TQS[st[i].id]=(TQS[st[i].id]||0)+(+shb.dataset.tqsh);render();return}
+    if(tqb){tqPick(st,i,+tqb.dataset.tq);return}
+    if(t.closest('.trbox'))return;if(t.closest('[data-tropen]')){const id=st[i].id;trOpen.has(id)?trOpen.delete(id):trOpen.add(id);render();return}
     if(t.dataset.mode){st[i].mode=t.dataset.mode;if(t.dataset.mode==='bus')trOpen.add(st[i].id);save();render()}else if(t.hasAttribute('data-retry'))render();return}
   if(!li)return;const i=st.findIndex(s=>s.id===li.dataset.id);if(i<0)return;
   if(t.hasAttribute('data-atset')){const a=li.querySelector('.times b');const v=(a&&i?a.textContent:day().start).slice(0,5);const mm=Math.ceil(toMin(v)/15)*15;st[i].at=hhmm(mm).slice(0,5);save();render();setTimeout(()=>{const x=stopsEl.querySelector(`[data-id="${st[i].id}"] [data-f="at"]`);x&&x.focus()},50);return}
@@ -859,13 +901,14 @@ stopsEl.addEventListener('click',e=>{const t=e.target;const leg=t.closest('.leg'
   if(t.hasAttribute('data-del')){const [x]=st.splice(i,1);save();render();toast(`已刪除：${x.name}`);return}
   if(!t.closest('input,select,button'))pick(li.dataset.id,false)});
 stopsEl.addEventListener('change',e=>{const t=e.target,li=t.closest('.stop');
+  if(t.hasAttribute('data-tqdate')){if(t.value){S.tqDate=t.value;save();render()}return}
   if(t.dataset.tr){const lg=t.closest('.leg');const s=lg&&day().stops[+lg.dataset.leg];if(!s)return;const T={...(s.tr||{})},k=t.dataset.tr;let v=String(t.value).trim();
-    if(k==='min')v=Math.max(0,Math.round(+v||0))||'';if(v)T[k]=v;else delete T[k];if(Object.keys(T).length)s.tr=T;else delete s.tr;save();render();return}if(!li||!t.dataset.f)return;const s=day().stops.find(x=>x.id===li.dataset.id);if(!s)return;
+    if(k==='min')v=Math.max(0,Math.round(+v||0))||'';if(v)T[k]=v;else delete T[k];delete T.pick;if(Object.keys(T).length)s.tr=T;else delete s.tr;save();render();return}if(!li||!t.dataset.f)return;const s=day().stops.find(x=>x.id===li.dataset.id);if(!s)return;
   if(t.dataset.f==='stay')s.stay=Math.max(0,Math.round(+t.value||0));else if(t.dataset.f==='at'){if(t.value)s.at=t.value.slice(0,5);else delete s.at}else if(t.dataset.f==='name'){s.name=t.value.trim()||s.name;delete s.carry}else s.cat=t.value;save();render()});
 stopsEl.addEventListener('focusin',e=>{const li=e.target.closest('.stop');if(li&&li.dataset.id!==sel)pick(li.dataset.id,false)});
 $('exp').addEventListener('click',async()=>{try{await navigator.clipboard.writeText(JSON.stringify(S));toast('行程已複製，可以貼到記事本保存')}catch(e){toast('無法複製，請改用電腦版匯出')}});
 $('imp').addEventListener('change',async e=>{const f=e.target.files[0];if(!f)return;try{const j=JSON.parse(await f.text());if(!Array.isArray(j.days))throw 0;
-  j.days.forEach(d=>{d.stops=(d.stops||[]).filter(s=>isFinite(+s.lng)&&isFinite(+s.lat)).map(s=>({id:uid(),name:String(s.name||'點位'),lng:+s.lng,lat:+s.lat,stay:Math.max(0,+s.stay||0),cat:CATS[s.cat]?s.cat:'sight',mode:MODES[s.mode]?s.mode:null,...(s.carry?{carry:true}:{}),...(/^\d{1,2}:\d{2}$/.test(s.at||'')?{at:s.at}:{}),...(s.tr&&typeof s.tr==='object'?{tr:{...(s.tr.line?{line:String(s.tr.line)}:{}),...(s.tr.from?{from:String(s.tr.from)}:{}),...(/^\d{1,2}:\d{2}$/.test(s.tr.dep||'')?{dep:s.tr.dep}:{}),...(+s.tr.min>0?{min:Math.round(+s.tr.min)}:{})}}:{}),...(+s.cost?{cost:+s.cost}:{})}));d.start=d.start||'09:00';d.mode=MODES[d.mode]?d.mode:'walk'});
+  j.days.forEach(d=>{d.stops=(d.stops||[]).filter(s=>isFinite(+s.lng)&&isFinite(+s.lat)).map(s=>({id:uid(),name:String(s.name||'點位'),lng:+s.lng,lat:+s.lat,stay:Math.max(0,+s.stay||0),cat:CATS[s.cat]?s.cat:'sight',mode:MODES[s.mode]?s.mode:null,...(s.carry?{carry:true}:{}),...(/^\d{1,2}:\d{2}$/.test(s.at||'')?{at:s.at}:{}),...(s.tr&&typeof s.tr==='object'?{tr:{...(s.tr.line?{line:String(s.tr.line)}:{}),...(s.tr.from?{from:String(s.tr.from)}:{}),...(/^\d{1,2}:\d{2}$/.test(s.tr.dep||'')?{dep:s.tr.dep}:{}),...(+s.tr.min>0?{min:Math.round(+s.tr.min)}:{}),...(s.tr.pick?{pick:String(s.tr.pick)}:{})}}:{}),...(+s.cost?{cost:+s.cost}:{})}));d.start=d.start||'09:00';d.mode=MODES[d.mode]?d.mode:'walk'});
   S={title:String(j.title||'匯入的行程'),days:j.days.length?j.days:[{start:'09:00',mode:'walk',stops:[]}],cur:0};sel=null;save();render(true);toast('已匯入行程')}catch(_){toast('檔案格式不對，無法匯入')}e.target.value=''});
 $('clr').addEventListener('click',e=>{const b=e.currentTarget;if(!day().stops.length)return;if(!b.dataset.sure){b.dataset.sure=1;b.textContent='再按一次確認清空';setTimeout(()=>{delete b.dataset.sure;b.textContent='清空這一天'},3000);return}
   day().stops=[];delete b.dataset.sure;b.textContent='清空這一天';sel=null;save();render()});
