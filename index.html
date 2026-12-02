@@ -601,7 +601,7 @@ const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const TAINAN={center:[120.2045,22.9935],bounds:[[117.9,21.7],[122.3,26.5]],bbox:'118.1,21.85,122.05,26.4',vb:'118.1,26.4,122.05,21.85'};
 const inTN=(lng,lat)=>lng>118.1&&lng<122.05&&lat>21.85&&lat<26.4;
-const MODES={walk:{n:'步行',svc:'routed-foot',f:1},scooter:{n:'機車',svc:'routed-car',f:1},car:{n:'開車',svc:'routed-car',f:1},bus:{n:'公車',svc:'routed-car',f:1.5,add:480},metro:{n:'捷運',svc:'routed-car',f:1},bike:{n:'單車',svc:'routed-bike',f:1},ferry:{n:'搭船',sea:1},plane:{n:'飛機',sea:1}};
+const MODES={walk:{n:'步行',svc:'routed-foot',f:1},bike:{n:'單車',svc:'routed-bike',f:1},scooter:{n:'機車',svc:'routed-car',f:1},car:{n:'開車',svc:'routed-car',f:1},bus:{n:'公車',svc:'routed-car',f:1.5,add:480},metro:{n:'捷運',svc:'routed-car',f:1},ferry:{n:'搭船',sea:1},plane:{n:'飛機',sea:1}};
 const CATS={sight:['景點','#5f8a3c'],food:['美食','#c84a36'],shop:['購物','#c28a2c'],stay:['住宿','#6b5a9a'],other:['其他','#3f7fb3']};
 const CHIPS=['祀典武廟','臺南車站'];
 const toast=t=>{const e=$('toast');e.textContent=t;e.classList.add('on');clearTimeout(toast.h);toast.h=setTimeout(()=>e.classList.remove('on'),2200)};
