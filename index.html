@@ -733,7 +733,7 @@ function variants(q){const v=[q],add=x=>{x=x.trim();if(x&&x.length>=2&&!v.includ
   const m2=noShop.match(new RegExp('^(.+?)('+PLACES+')[區市鎮鄉]?$'));if(m2){add(m2[1]+' '+m2[2]);add(m2[1])}
   return v}
 async function ttKeySearch(q,c0){const key=(()=>{try{return localStorage.getItem('tt-key')||''}catch(e){return''}})();if(!key)return null;
-  const r=await fetch(`https://api.tomtom.com/search/2/search/${encodeURIComponent(q)}.json?key=${encodeURIComponent(key)}&countrySet=TW&language=zh-TW&lat=${c0[1]}&lon=${c0[0]}&limit=8&typeahead=false`);if(!r.ok)throw new Error('TomTom 金鑰無效或額度用完（'+r.status+'）');
+  const r=await fetch(`https://api.tomtom.com/search/2/search/${encodeURIComponent(q)}.json?key=${encodeURIComponent(key)}&countrySet=TW&language=zh-TW&lat=${c0[1]}&lon=${c0[0]}&limit=20&typeahead=false`);if(!r.ok)throw new Error('TomTom 金鑰無效或額度用完（'+r.status+'）');
   const j=await r.json();return (j.results||[]).map(x=>({name:(x.poi&&x.poi.name)||(x.address&&x.address.freeformAddress)||q,sub:(x.address&&x.address.freeformAddress)||'',lng:x.position.lon,lat:x.position.lat}))}
 async function search(q){
   const ul=$('results');ul.innerHTML='<li>搜尋中…</li>';let items=[];
@@ -742,18 +742,24 @@ async function search(q){
     try{const t=await ttKeySearch(q,c0);if(t)items=t}catch(e){toast(e.message)}
     // 依序試幾種寫法，第一個有結果就用
     for(const v of items.length?[]:variants(q)){
-      try{const r=await fetch(`https://photon.komoot.io/api/?lang=default&q=${encodeURIComponent(v)}&lat=${c0[1]}&lon=${c0[0]}&limit=10&bbox=${TAINAN.bbox}`);const j=await r.json();items=(j.features||[]).filter(f=>inTN(...f.geometry.coordinates)).map(f=>mk(f.properties||{},f.geometry.coordinates,v))}catch(e){}
+      try{const r=await fetch(`https://photon.komoot.io/api/?lang=default&q=${encodeURIComponent(v)}&lat=${c0[1]}&lon=${c0[0]}&limit=15&location_bias_scale=0.1&zoom=12&bbox=${TAINAN.bbox}`);const j=await r.json();items=(j.features||[]).filter(f=>inTN(...f.geometry.coordinates)).map(f=>mk(f.properties||{},f.geometry.coordinates,v))}catch(e){}
       if(items.length)break;
-      try{const r=await fetch(`https://nominatim.openstreetmap.org/search?format=jsonv2&accept-language=zh-TW&limit=8&bounded=1&viewbox=${TAINAN.vb}&q=${encodeURIComponent(v)}`);const j=await r.json();items=j.map(x=>({name:x.name||String(x.display_name).split(',')[0],sub:String(x.display_name).split(',').slice(1,4).join(','),lng:+x.lon,lat:+x.lat}))}catch(e){}
+      try{const r=await fetch(`https://nominatim.openstreetmap.org/search?format=jsonv2&accept-language=zh-TW&limit=15&bounded=1&viewbox=${TAINAN.vb}&q=${encodeURIComponent(v)}`);const j=await r.json();items=j.map(x=>({name:x.name||String(x.display_name).split(',')[0],sub:String(x.display_name).split(',').slice(1,4).join(','),lng:+x.lon,lat:+x.lat}))}catch(e){}
       if(items.length)break}
     if(!items.length){const g='https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(q);
       ul.innerHTML=`<li style="display:block;line-height:1.6">免費地圖資料裡找不到「${esc(q)}」（小店常常沒收錄）。可以：<br>① 到 <a href="${g}" target="_blank" rel="noopener">Google 地圖搜尋</a>，長按（電腦按右鍵）店的位置，複製出現的座標，貼回上面的搜尋框按搜尋；<br>② 直接點地圖新增；<br>③ <a href="#" data-ttkey>設定 TomTom 金鑰</a>，店家搜尋會完整很多。</li>`;
       const a=ul.querySelector('[data-ttkey]');if(a)a.onclick=e=>{e.preventDefault();const k=prompt('貼上你的 TomTom 金鑰（API Key）。留空則清除。',(()=>{try{return localStorage.getItem('tt-key')||''}catch(e){return''}})());if(k===null)return;try{k.trim()?localStorage.setItem('tt-key',k.trim()):localStorage.removeItem('tt-key')}catch(e){}if(k.trim())search(q)};
       return []}}
-  else try{const j=await tt('tomtom-fuzzy-search',{query:q,language:'zh-TW',countries:['TW'],position:(mapOK&&map.getCenter?[map.getCenter().lng,map.getCenter().lat]:TAINAN.center),limit:8,view:'TW'});
+  else try{const j=await tt('tomtom-fuzzy-search',{query:q,language:'zh-TW',countries:['TW'],position:(mapOK&&map.getCenter?[map.getCenter().lng,map.getCenter().lat]:TAINAN.center),limit:20,view:'TW'});
     items=(j.features||[]).map(f=>{const p=f.properties||{},ad=p.address||{};return{name:(p.poi&&p.poi.name)||ad.freeformAddress||q,sub:ad.freeformAddress||'',lng:f.geometry.coordinates[0],lat:f.geometry.coordinates[1]}})}
   catch(e){ul.innerHTML=`<li>搜尋失敗：${esc(e.message||e)}。請確認是在 Claude App 裡開啟，並已允許 TomTom 連接器。</li>`;return []}
   if(!items.length){ul.innerHTML='<li>找不到結果。也可以直接點地圖新增。</li>';return []}
+  // 依「離目前地圖中心多遠」由近到遠排，並標出距離
+  {const c=(mapOK&&map.getCenter?map.getCenter():{lng:TAINAN.center[0],lat:TAINAN.center[1]}),R=6371,rad=Math.PI/180;
+   const km=it=>{const dLa=(it.lat-c.lat)*rad,dLo=(it.lng-c.lng)*rad,a=Math.sin(dLa/2)**2+Math.cos(c.lat*rad)*Math.cos(it.lat*rad)*Math.sin(dLo/2)**2;return 2*R*Math.asin(Math.sqrt(a))};
+   const seen=new Set();items=items.filter(it=>{const k=it.name+'|'+(+it.lng).toFixed(4)+'|'+(+it.lat).toFixed(4);if(seen.has(k))return false;seen.add(k);return true});
+   items.forEach(it=>{it.km=km(it);const d=it.km<1?Math.round(it.km*1000)+' 公尺':(it.km<10?it.km.toFixed(1):Math.round(it.km))+' 公里';it.sub=(it.sub?it.sub+'・':'')+'距地圖中心約 '+d});
+   items.sort((a,b)=>a.km-b.km);items=items.slice(0,10)}
   ul.innerHTML=items.map((it,i)=>`<li><span><b>${esc(it.name)}</b><small>${esc(it.sub)}</small></span><span class="row"><button class="chip" data-see="${i}" type="button">看位置</button><button class="chip" data-add="${i}" type="button" style="background:var(--stamp);color:#fff;border-color:var(--stamp)">加入</button></span></li>`).join('');
   ul._items=items;return items;
 }
