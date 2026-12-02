@@ -385,7 +385,12 @@ class Marker{constructor(o={}){this.el=o.element||document.createElement('div');
  getElement(){return this.el}getLngLat(){return this.p}on(){return this}
  _pos(){if(!this.m||!this.p)return;const q=this.m.project(this.p);const t=this.anchor==='bottom'?'translate(-50%,-100%)':'translate(-50%,-50%)';
   this.el.style.transform=`translate(${q.x.toFixed(1)}px,${q.y.toFixed(1)}px) ${t}`}}
-class Popup{constructor(o={}){this.close=o.closeOnClick!==false;this.el=document.createElement('div');this.el.className='sv-pop maplibregl-popup-content';this.el.style.cssText='position:absolute;left:0;top:0;pointer-events:auto;box-shadow:0 4px 14px -4px #0006;z-index:3'}
+// 點地圖時標出點到的位置（紅色準星），方塊關掉或加入後消失
+let markCSS=false;
+class Popup{constructor(o={}){this.close=o.closeOnClick!==false;
+  if(!markCSS){markCSS=true;const st=document.createElement('style');st.textContent='@keyframes svPulse{0%{transform:scale(.6);opacity:.9}100%{transform:scale(1.8);opacity:0}}.sv-mark{position:absolute;left:0;top:0;width:0;height:0;pointer-events:none;z-index:3}.sv-mark i{position:absolute;left:-14px;top:-14px;width:28px;height:28px;border-radius:50%;border:3px solid #c84a36;box-sizing:border-box;animation:svPulse 1.2s ease-out infinite}.sv-mark b{position:absolute;left:-6px;top:-6px;width:12px;height:12px;border-radius:50%;background:#c84a36;border:2px solid #fff;box-shadow:0 1px 4px #0006;box-sizing:border-box}.sv-mark u{position:absolute;background:#c84a36;opacity:.8}';document.head.appendChild(st)}
+  this.mk=document.createElement('div');this.mk.className='sv-mark';this.mk.setAttribute('aria-hidden','true');
+  this.mk.innerHTML='<i></i><u style="left:-20px;top:-1px;width:10px;height:2px"></u><u style="left:10px;top:-1px;width:10px;height:2px"></u><u style="left:-1px;top:-20px;width:2px;height:10px"></u><u style="left:-1px;top:10px;width:2px;height:10px"></u><b></b>';this.el=document.createElement('div');this.el.className='sv-pop maplibregl-popup-content';this.el.style.cssText='position:absolute;left:0;top:0;pointer-events:auto;box-shadow:0 4px 14px -4px #0006;z-index:3'}
  setLngLat(p){this.p=p;return this}
  setDOMContent(n){this.el.innerHTML='';this.el.appendChild(n);
   // 右上角的關閉鈕
@@ -394,13 +399,13 @@ class Popup{constructor(o={}){this.close=o.closeOnClick!==false;this.el=document
   x.onmouseenter=()=>x.style.background='#0000000f';x.onmouseleave=()=>x.style.background='transparent';
   x.onclick=e=>{e.stopPropagation();this.remove()};this.el.appendChild(x);
   if(!this.el.style.paddingRight)this.el.style.paddingRight='34px';return this}
- addTo(m){if(m.pop)m.pop.remove();this.m=m;m.pop=this;this.el.style.maxWidth=Math.max(180,Math.min(300,m.el.clientWidth-16))+'px';m.ov.appendChild(this.el);this._pos();
+ addTo(m){if(m.pop)m.pop.remove();this.m=m;m.pop=this;this.el.style.maxWidth=Math.max(180,Math.min(300,m.el.clientWidth-16))+'px';m.ov.appendChild(this.mk);m.ov.appendChild(this.el);this._pos();
   // 內容變大小（例如地址查到了）時重新擺位置
   if(window.ResizeObserver){this.ro=new ResizeObserver(()=>this._pos());this.ro.observe(this.el)}return this}
- remove(){if(this.ro)this.ro.disconnect();if(this.m&&this.m.pop===this)this.m.pop=null;this.el.remove()}
+ remove(){if(this.ro)this.ro.disconnect();this.mk.remove();if(this.m&&this.m.pop===this)this.m.pop=null;this.el.remove()}
  // 位置：預設在點的上方；靠近地圖邊緣時往內移，上方空間不夠就改放到點的下方，整個方塊都留在地圖裡
- _pos(){const q=this.m.project(this.p),W=this.m.el.clientWidth,H=this.m.el.clientHeight,w=this.el.offsetWidth,h=this.el.offsetHeight,g=8;
-  let x=q.x-w/2,y=q.y-h-12;if(y<g)y=q.y+16;if(y+h>H-g)y=Math.max(g,H-g-h);x=Math.max(g,Math.min(W-g-w,x));
+ _pos(){const q=this.m.project(this.p);this.mk.style.transform=`translate(${q.x.toFixed(1)}px,${q.y.toFixed(1)}px)`;const W=this.m.el.clientWidth,H=this.m.el.clientHeight,w=this.el.offsetWidth,h=this.el.offsetHeight,g=8;
+  let x=q.x-w/2,y=q.y-h-24;if(y<g)y=q.y+24;if(y+h>H-g)y=Math.max(g,H-g-h);x=Math.max(g,Math.min(W-g-w,x));
   this.el.style.transform=`translate(${x.toFixed(1)}px,${y.toFixed(1)}px)`}}
 return {Map,Marker,LngLatBounds,NavigationControl,Popup};
 })();
