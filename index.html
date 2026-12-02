@@ -80,7 +80,7 @@ ol.stops{list-style:none;margin:0;padding:0}
 .ib{width:36px;height:36px;border-radius:9px;border:1.5px solid #d9c7a0;background:#fff;cursor:pointer;font-size:15px;display:grid;place-items:center;padding:0}
 .ib.del{color:var(--stamp)}
 .leg{display:flex;align-items:center;gap:8px;margin:2px 0 2px 26px;padding:6px 0 6px 18px;border-left:3px dashed #b99a70;font-size:13px;color:var(--mute);flex-wrap:wrap}
-.modes{display:flex;gap:3px}
+.modes{display:flex;flex-wrap:wrap;gap:3px}
 .modes button{border:1.5px solid #d9c7a0;background:#fff;border-radius:8px;min-width:40px;min-height:34px;cursor:pointer;font-size:13px;padding:2px 6px}
 .modes button[aria-pressed=true]{background:var(--sea);border-color:var(--sea);color:#fff;font-weight:700}
 .leg .r{color:var(--ink);font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
@@ -151,13 +151,17 @@ ol.tt .mv{grid-column:2;color:var(--mute);font-size:13px}ol.tt .cw{grid-column:2
  .stay input{width:46px}
  .ctl select{max-width:64px}
  .leg{margin-left:22px;padding:4px 0 4px 14px;font-size:12.5px}
- .modes button{min-width:34px;min-height:28px;font-size:12px;padding:1px 5px}
+ .modes{gap:2px}
+ .modes button{min-width:32px;min-height:28px;font-size:12px;padding:1px 3px}
  .tvh{font-size:18px;margin:8px 0 4px}
  .playnow{font-size:13px;padding:5px 9px}
  ol.tt li{grid-template-columns:52px 1fr;font-size:13px;padding:6px 4px}
  .foot{font-size:11px}
 }
 @media(max-width:820px){
+ .modes{gap:2px}
+ .modes button{min-width:0;min-height:32px;font-size:12.5px;padding:1px 5px}
+ .leg{margin-left:14px;padding-left:12px}
  html,body{height:100%;overflow:hidden;overscroll-behavior:none}
  .app{display:block;height:100%}
  .mapwrap{position:fixed;inset:0;height:auto;z-index:1;border:0}
@@ -417,7 +421,7 @@ class Map{
   const busy=()=>{if(!BASE.ready)return true;const v=view();return BASE.regions.some(r=>(r.st===0.5||r.st===1)&&!(r.b[2]<v[0]||r.b[0]>v[2]||r.b[3]<v[1]||r.b[1]>v[3]))};
   while(busy()&&Date.now()-t0<15000)await new Promise(r=>setTimeout(r,200));
   this._full();const ctx=this.ctx,dpr=Math.min(2,window.devicePixelRatio||1);ctx.setTransform(dpr,0,0,dpr,0,0);ctx.lineCap='round';ctx.lineJoin='round';
-  const col={walk:'#3f7fb3',bike:'#5f8a3c',bus:'#c28a2c',ferry:'#2f7fa8',plane:'#6b5a9a'};
+  const col={walk:'#3f7fb3',bike:'#5f8a3c',bus:'#c28a2c',metro:'#1f8f8a',ferry:'#2f7fa8',plane:'#6b5a9a'};
   for(const f of o.route||[]){const P=f.coords.map(c=>this.project(c));if(P.length<2)continue;const path=()=>{ctx.beginPath();P.forEach((p,i)=>i?ctx.lineTo(p.x,p.y):ctx.moveTo(p.x,p.y))};
    path();ctx.setLineDash([]);ctx.strokeStyle='rgba(255,255,255,.95)';ctx.lineWidth=9;ctx.stroke();path();ctx.setLineDash([10,6]);ctx.strokeStyle=col[f.mode]||'#c84a36';ctx.lineWidth=4.5;ctx.stroke()}
   ctx.setLineDash([]);ctx.textAlign='center';ctx.textBaseline='middle';
@@ -539,7 +543,7 @@ class Map{
     this.labs.push({x0:x-w/2-8,y0:y-16,x1:x+w/2+8,y1:y+20,n:p.n,ll:L2(p.x,p.y)})}}
  }
  // 路線用螢幕座標畫（每次移動地圖都重算），避免長距離路線在縮放比例很小時被瀏覽器略過
- _drawRoute(){const W=this.el.clientWidth,H=this.el.clientHeight,s=sOf(this.z),cx=this.cx,cy=this.cy;const col={walk:'#3f7fb3',bike:'#5f8a3c',bus:'#c28a2c',ferry:'#2f7fa8',plane:'#6b5a9a'};
+ _drawRoute(){const W=this.el.clientWidth,H=this.el.clientHeight,s=sOf(this.z),cx=this.cx,cy=this.cy;const col={walk:'#3f7fb3',bike:'#5f8a3c',bus:'#c28a2c',metro:'#1f8f8a',ferry:'#2f7fa8',plane:'#6b5a9a'};
   this.gr.innerHTML=(this.fc&&this.fc.features||[]).map(f=>{let d='',lx=1e9,ly=1e9;const C=f.geometry.coordinates;
    C.forEach(([lng,lat],i)=>{const [wx,wy]=W2(lng,lat),x=(wx-cx)*s+W/2,y=(wy-cy)*s+H/2;if(i&&i<C.length-1&&Math.abs(x-lx)<1&&Math.abs(y-ly)<1)return;d+=(d?'L':'M')+x.toFixed(1)+' '+y.toFixed(1);lx=x;ly=y});
    if(!d)return'';const c=col[f.properties&&f.properties.mode]||'#c84a36';
@@ -597,7 +601,7 @@ const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const TAINAN={center:[120.2045,22.9935],bounds:[[117.9,21.7],[122.3,26.5]],bbox:'118.1,21.85,122.05,26.4',vb:'118.1,26.4,122.05,21.85'};
 const inTN=(lng,lat)=>lng>118.1&&lng<122.05&&lat>21.85&&lat<26.4;
-const MODES={walk:{n:'步行',svc:'routed-foot',f:1},scooter:{n:'機車',svc:'routed-car',f:1},car:{n:'開車',svc:'routed-car',f:1},bus:{n:'公車',svc:'routed-car',f:1.5,add:480},bike:{n:'單車',svc:'routed-bike',f:1},ferry:{n:'搭船',sea:1},plane:{n:'飛機',sea:1}};
+const MODES={walk:{n:'步行',svc:'routed-foot',f:1},scooter:{n:'機車',svc:'routed-car',f:1},car:{n:'開車',svc:'routed-car',f:1},bus:{n:'公車',svc:'routed-car',f:1.5,add:480},metro:{n:'捷運',svc:'routed-car',f:1},bike:{n:'單車',svc:'routed-bike',f:1},ferry:{n:'搭船',sea:1},plane:{n:'飛機',sea:1}};
 const CATS={sight:['景點','#5f8a3c'],food:['美食','#c84a36'],shop:['購物','#c28a2c'],stay:['住宿','#6b5a9a'],other:['其他','#3f7fb3']};
 const CHIPS=['祀典武廟','臺南車站'];
 const toast=t=>{const e=$('toast');e.textContent=t;e.classList.add('on');clearTimeout(toast.h);toast.h=setTimeout(()=>e.classList.remove('on'),2200)};
@@ -635,13 +639,14 @@ function seaRoute(a,b,m){const R=6371000,r=x=>x*Math.PI/180,la1=r(+a.lat),la2=r(
   for(let i=0;i<=40;i++){const t=i/40,u=1-t;geo.push([u*u*+a.lng+2*u*t*(mx+px)+t*t*+b.lng,u*u*+a.lat+2*u*t*(my+py)+t*t*+b.lat])}
   const sec=m==='plane'?d/139+2400:d/8.3+900;return{sec,m:d,geo,delay:0,est:true}}
 async function route(a,b,m){if(MODES[m]&&MODES[m].sea)return seaRoute(a,b,m);const B=await carRoute(a,b);const d=B.m;let sec;
-  if(m==='walk')sec=d/1.25;else if(m==='bike')sec=d/3.9;else if(m==='bus')sec=d<500?d/1.25:B.sec*1.5+480;else if(m==='scooter')sec=B.sec*.95;else sec=B.sec;
+  if(m==='walk')sec=d/1.25;else if(m==='bike')sec=d/3.9;else if(m==='bus')sec=d<500?d/1.25:B.sec*1.5+480;else if(m==='metro')sec=d<500?d/1.25:d/8.5+600;else if(m==='scooter')sec=B.sec*.95;else sec=B.sec;
   return{sec,m:d,geo:B.geo,delay:m==='car'||m==='scooter'?B.delay:0}}
 // ---------- 時間 ----------
 const toMin=t=>{const [h,m]=String(t||'09:00').split(':').map(Number);return (h||0)*60+(m||0)};
 const hhmm=m=>{m=Math.round(m);const d=Math.floor(m/1440);m=((m%1440)+1440)%1440;return `${String(Math.floor(m/60)).padStart(2,'0')}:${String(m%60).padStart(2,'0')}${d>0?`（+${d}天）`:''}`};
 // 公車交通資訊：發車時間（要等）、自填車程（取代估計）
-const trStep=(s,m,t,sec)=>{const T=(m==='bus'&&s.tr)||{};let w=0,miss=0;if(T.dep){let x=toMin(T.dep);while(x+720<t)x+=1440;if(x>=t)w=x-t;else miss=Math.round(t-x)}
+const PT=m=>m==='bus'||m==='metro';
+const trStep=(s,m,t,sec)=>{const T=(PT(m)&&s.tr)||{};let w=0,miss=0;if(T.dep){let x=toMin(T.dep);while(x+720<t)x+=1440;if(x>=t)w=x-t;else miss=Math.round(t-x)}
   const sec2=+T.min>0?T.min*60:sec;return{t:t+w+sec2/60,wait:w,miss,sec:sec2,own:+T.min>0}};
 const trSum=T=>T?[T.line,T.from&&T.from+' 上車',T.dep&&T.dep+' 發車'].filter(Boolean).join('・'):'';
 const trOpen=new Set();
@@ -656,7 +661,7 @@ async function tqFetch(a,b,date,m,arrive){const q=`fromPlace=${a.lat},${a.lng}&t
   let last;for(const v of ['v5','v4','v1']){try{const r=await fetch(`https://api.transitous.org/api/${v}/plan?${q}`);if(!r.ok){last=new Error('HTTP '+r.status);continue}
     const j=await r.json();const its=(j.itineraries||[]).filter(x=>(x.legs||[]).some(l=>l.mode&&l.mode!=='WALK'));
     return its.map(x=>{const T=x.legs.filter(l=>l.mode!=='WALK');const walk=x.legs.filter(l=>l.mode==='WALK').reduce((s,l)=>s+(+l.duration||0),0);
-      return{s:twMin(x.startTime),e:twMin(x.endTime),walk:Math.round(walk/60),tf:+x.transfers||Math.max(0,T.length-1),
+      return{mrt:T.some(l=>/SUBWAY|METRO|TRAM/.test(l.mode)),s:twMin(x.startTime),e:twMin(x.endTime),walk:Math.round(walk/60),tf:+x.transfers||Math.max(0,T.length-1),
         lines:T.map(l=>`${TMODE[l.mode]||'車'} ${l.routeShortName||l.routeLongName||l.headsign||''}`.trim()),from:(T[0].from&&T[0].from.name)||'',board:twMin(T[0].startTime)}})}
     catch(e){last=e}}throw last||new Error('查不到')}
 function tqGet(a,b,m,arrive){const date=tqDate(),k=[a.lat,a.lng,b.lat,b.lng,date,Math.round(m),arrive].join('|');
@@ -667,7 +672,7 @@ function tqHTML(a,b,tL){const sh=TQS[a.id]||0,arrive=!!b.at,base=(arrive?toMin(b
   let body;if(R.st==='load')body='<div class="hint">查詢班次中…</div>';
   else if(R.st==='err')body=`<div class="hint">這裡查不到班次（${esc(R.msg)}），請改用下方 Google 地圖連結查詢。</div>`;
   else if(!R.v.length)body='<div class="hint">這個時段附近沒有找到大眾運輸班次，可以試試「較早／較晚」或改天。</div>';
-  else body='<div class="tqlist">'+R.v.map((x,j)=>{const on=T.pick===`${x.s}|${x.e}|${x.lines.join('/')}`;const late=!arrive&&x.s<tL-1;
+  else body='<div class="tqlist">'+R.v.map((x,j)=>[x,j]).sort((p,q)=>(a.mode||day().mode)==='metro'?(q[0].mrt-p[0].mrt):0).map(([x,j])=>{const on=T.pick===`${x.s}|${x.e}|${x.lines.join('/')}`;const late=!arrive&&x.s<tL-1;
     return `<button type="button" class="tq${on?' on':''}" data-tq="${j}" aria-pressed="${on}"><b>${hhmm(x.s)} → ${hhmm(x.e)}</b><span>${dur((x.e-x.s)*60)}${x.tf?`・轉乘 ${x.tf} 次`:''}${x.walk?`・步行 ${x.walk} 分`:''}${late?'・<i>比預計早出發</i>':''}</span><span class="ln">${esc(x.lines.join(' → '))}${x.from?`・${esc(x.from)} 上車 ${hhmm(x.board)}`:''}</span></button>`}).join('')+'</div>';
   return `<div class="full tqh"><b>${arrive?`${esc(b.at)} 前抵達的班次`:`${hhmm(base)} 前後出發的班次`}</b>
    <span class="tqnav"><button class="chip" type="button" data-tqsh="-30">較早</button><button class="chip" type="button" data-tqsh="30">較晚</button>
@@ -731,7 +736,7 @@ function initMap(){
   map.on('load',()=>{mapOK=true;showMsg('');
     map.addSource('route',{type:'geojson',data:{type:'FeatureCollection',features:lastFeats}});
     map.addLayer({id:'route-halo',type:'line',source:'route',layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':'#fff','line-width':8,'line-opacity':.9}});
-    map.addLayer({id:'route',type:'line',source:'route',layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':['match',['get','mode'],'walk','#3f7fb3','bike','#5f8a3c','bus','#c28a2c','#c84a36'],'line-width':4,'line-dasharray':[2,1.4]}});
+    map.addLayer({id:'route',type:'line',source:'route',layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':['match',['get','mode'],'walk','#3f7fb3','bike','#5f8a3c','bus','#c28a2c','metro','#1f8f8a','#c84a36'],'line-width':4,'line-dasharray':[2,1.4]}});
     drawMap(true);loadBase()});
   map.on('click',e=>{if(e.originalEvent.target.closest&&e.originalEvent.target.closest('.pin'))return;if(e.label){askAdd(e.label);return}if(S.view==='trip')return;addAt(e.lngLat)});
 }
@@ -850,10 +855,10 @@ async function render(fit){syncCarry();
         <select data-f="cat" aria-label="類型">${Object.entries(CATS).map(([k,v])=>`<option value="${k}"${(s.cat||'sight')===k?' selected':''}>${v[0]}</option>`).join('')}</select>
         <button class="ib" data-mv="-1" type="button" aria-label="往前移"${i?'':' disabled'}>↑</button><button class="ib" data-mv="1" type="button" aria-label="往後移"${i<st.length-1?'':' disabled'}>↓</button><button class="ib del" data-del type="button" aria-label="刪除">✕</button></div></li>`);
       if(i<st.length-1){const L=legs[i],tL=t;let info;
-        if(L.r){const q=trStep(s,L.m,t,L.r.sec);t=q.t;tot+=q.sec;dist+=L.r.m;info=`${q.wait>=1?`<span class="wait">候車 ${dur(q.wait*60)}</span>`:''}${q.miss?`<span class="miss">趕不上 ${esc(s.tr.dep)} 這班（晚 ${dur(q.miss*60)}）</span>`:''}<span class="r">${L.m==='bus'&&!q.own?'約 ':''}${dur(q.sec)}</span><span>${km(L.r.m)}</span>`}
+        if(L.r){const q=trStep(s,L.m,t,L.r.sec);t=q.t;tot+=q.sec;dist+=L.r.m;info=`${q.wait>=1?`<span class="wait">候車 ${dur(q.wait*60)}</span>`:''}${q.miss?`<span class="miss">趕不上 ${esc(s.tr.dep)} 這班（晚 ${dur(q.miss*60)}）</span>`:''}<span class="r">${PT(L.m)&&!q.own?'約 ':''}${dur(q.sec)}</span><span>${km(L.r.m)}</span>`}
         else if(L.err){bad++;info=`<span class="err">算不出路線（${esc(L.err)}）。如果要跨海，請改選「搭船」或「飛機」。</span><button class="chip" data-retry type="button">重試</button>`}
         else{pend++;info='<span>計算中…</span>'}
-        rows.push(`<li class="leg" data-leg="${i}"><span class="modes" role="group" aria-label="第 ${i+1} 段交通方式">${Object.entries(MODES).map(([k,v])=>`<button type="button" data-mode="${k}" aria-pressed="${L.m===k}">${v.n}</button>`).join('')}</span>${info}${L.m==='bus'?trHTML(s,st[i+1],tL):''}</li>`)}});
+        rows.push(`<li class="leg" data-leg="${i}"><span class="modes" role="group" aria-label="第 ${i+1} 段交通方式">${Object.entries(MODES).map(([k,v])=>`<button type="button" data-mode="${k}" aria-pressed="${L.m===k}">${v.n}</button>`).join('')}</span>${info}${PT(L.m)?trHTML(s,st[i+1],tL):''}</li>`)}});
     $('stops').innerHTML=rows.join('');
     $('sum').innerHTML=`出發 <b>${hhmm(toMin(d.start))}</b>・結束約 <b>${hhmm(t)}</b>・${st.length} 站・移動共 <b>${dur(tot||60)}</b>（${km(dist)}）${lates?`・<span style="color:var(--stamp)">${lates} 站趕不上指定時間</span>`:''}${pend?'・計算中…':''}${bad?`・<span style="color:var(--stamp)">${bad} 段算不出</span>`:''}`;
     setRoute(legs.filter(L=>L.r).map(L=>({type:'Feature',properties:{mode:L.m},geometry:{type:'LineString',coordinates:L.r.geo}})))};
@@ -892,7 +897,7 @@ stopsEl.addEventListener('click',e=>{const t=e.target;const leg=t.closest('.leg'
     if(shb){TQS[st[i].id]=(TQS[st[i].id]||0)+(+shb.dataset.tqsh);render();return}
     if(tqb){tqPick(st,i,+tqb.dataset.tq);return}
     if(t.closest('.trbox'))return;if(t.closest('[data-tropen]')){const id=st[i].id;trOpen.has(id)?trOpen.delete(id):trOpen.add(id);render();return}
-    if(t.dataset.mode){st[i].mode=t.dataset.mode;if(t.dataset.mode==='bus')trOpen.add(st[i].id);save();render()}else if(t.hasAttribute('data-retry'))render();return}
+    if(t.dataset.mode){st[i].mode=t.dataset.mode;if(PT(t.dataset.mode))trOpen.add(st[i].id);save();render()}else if(t.hasAttribute('data-retry'))render();return}
   if(!li)return;const i=st.findIndex(s=>s.id===li.dataset.id);if(i<0)return;
   if(t.hasAttribute('data-atset')){const a=li.querySelector('.times b');const v=(a&&i?a.textContent:day().start).slice(0,5);const mm=Math.ceil(toMin(v)/15)*15;st[i].at=hhmm(mm).slice(0,5);save();render();setTimeout(()=>{const x=stopsEl.querySelector(`[data-id="${st[i].id}"] [data-f="at"]`);x&&x.focus()},50);return}
   if(t.hasAttribute('data-atclr')){delete st[i].at;save();render();return}
@@ -923,7 +928,7 @@ async function computeDay(){const d=day(),st=d.stops;const legs=await Promise.al
   st.forEach((s,i)=>{const A=atStep(s,i,t);arr.push(A.start);wait.push(A.wait);late.push(A.late);t=A.start+(+s.stay||0);dep.push(t);if(i<L.length){const q=trStep(s,L[i].mode,t,L[i].sec);L[i].sec=q.sec;L[i].wait=q.wait;L[i].miss=q.miss;t=q.t}});return{d,st,legs:L,arr,dep,wait,late,end:dep[dep.length-1]}}
 function stripPos(n){const xs=[70,210,350],P=[];for(let i=0;i<n;i++){const r=Math.floor(i/3),c=i%3,col=r%2?2-c:c;P.push({x:xs[col],y:62+r*122,r,col})}return P}
 function drawStrip(){const {st,legs,arr,dep}=TV,P=stripPos(st.length),H=P[P.length-1].y+70;const sv=$('strip');sv.setAttribute('viewBox',`0 0 420 ${H}`);
-  let g='';legs.forEach((L,i)=>{const a=P[i],b=P[i+1],mx=(a.x+b.x)/2,my=(a.y+b.y)/2,c=L.mode==='walk'?'#3f7fb3':L.mode==='bike'?'#5f8a3c':L.mode==='bus'?'#c28a2c':L.mode==='ferry'?'#2f7fa8':L.mode==='plane'?'#6b5a9a':'#c84a36';
+  let g='';legs.forEach((L,i)=>{const a=P[i],b=P[i+1],mx=(a.x+b.x)/2,my=(a.y+b.y)/2,c=L.mode==='walk'?'#3f7fb3':L.mode==='bike'?'#5f8a3c':L.mode==='bus'?'#c28a2c':L.mode==='metro'?'#1f8f8a':L.mode==='ferry'?'#2f7fa8':L.mode==='plane'?'#6b5a9a':'#c84a36';
     const lab=`${MODES[L.mode].n} ${dur(L.sec)}`,w=[...lab].length*11.5+14;
     g+=`<g class="sleg" data-leg="${i}"><path d="M${a.x} ${a.y}L${b.x} ${b.y}" stroke="${c}" stroke-width="4" stroke-dasharray="7 5" fill="none" stroke-linecap="round"/>
      <rect x="${a.r===b.r?mx-w/2:(a.col===2?a.x-w-12:a.x+12)}" y="${a.r===b.r?my+10:my+6}" width="${w}" height="21" rx="10" fill="#fffdf6" stroke="${c}" stroke-width="1.5"/><text x="${a.r===b.r?mx:(a.col===2?a.x-12-w/2:a.x+12+w/2)}" y="${a.r===b.r?my+25:my+21}" text-anchor="middle" font-size="12" font-weight="700" fill="${c}">${esc(lab)}</text></g>`});
@@ -942,7 +947,7 @@ function costHTML(){const c=dayCost(day());let h=`<b>第 ${S.cur+1} 天花費合
    h+=`<b class="grand">全部 ${S.days.length} 天總花費 ${money(T.t)}</b><span>（點位花費 ${money(T.a)}＋車資 ${money(T.f)}）</span>`}
   else if(S.days.length>1)h+=`<span>總行程合計會顯示在最後一天（第 ${S.days.length} 天）。</span>`;return h}
 function drawTT(){const {st,legs,arr,dep}=TV,W=TV.wait||[],LT=TV.late||[];const num=(k,i,v,l)=>`<label class="cost">${l} NT$<input type="number" inputmode="numeric" min="0" step="10" data-${k}="${i}" value="${+v||''}" placeholder="0" aria-label="${l}（新台幣）"></label>`;
-  $('tt').innerHTML=st.map((s,i)=>`<li data-i="${i}"><span class="t">${hhmm(arr[i])}</span><span><b>${esc(s.name)}</b>${s.at?`<span class="wait">・指定 ${esc(s.at)}</span>`:''}${W[i]>=1?`・先等 ${dur(W[i]*60)}`:''}${LT[i]?`<span style="color:#c84a36">・晚 ${dur(LT[i]*60)}</span>`:''}${(+s.stay||0)?`・停留 ${dur(s.stay*60)}（到 ${hhmm(dep[i])}）`:''}</span><span class="cw">${num('cost',i,s.cost,'花費')}</span>${legs[i]?`<span class="mv">↓ ${MODES[legs[i].mode].n}${legs[i].mode==='bus'&&trSum(s.tr)?`（${esc(trSum(s.tr))}）`:''}${legs[i].wait>=1?` 候車 ${dur(legs[i].wait*60)}・`:' '}${legs[i].miss?`<span style="color:#c84a36">趕不上這班・</span>`:''}${dur(legs[i].sec)}・${km(legs[i].m)} ${num('fare',i,s.fare,'車資')}</span>`:''}</li>`).join('')+`<li class="tot" id="ttTot">${costHTML()}</li>`;
+  $('tt').innerHTML=st.map((s,i)=>`<li data-i="${i}"><span class="t">${hhmm(arr[i])}</span><span><b>${esc(s.name)}</b>${s.at?`<span class="wait">・指定 ${esc(s.at)}</span>`:''}${W[i]>=1?`・先等 ${dur(W[i]*60)}`:''}${LT[i]?`<span style="color:#c84a36">・晚 ${dur(LT[i]*60)}</span>`:''}${(+s.stay||0)?`・停留 ${dur(s.stay*60)}（到 ${hhmm(dep[i])}）`:''}</span><span class="cw">${num('cost',i,s.cost,'花費')}</span>${legs[i]?`<span class="mv">↓ ${MODES[legs[i].mode].n}${PT(legs[i].mode)&&trSum(s.tr)?`（${esc(trSum(s.tr))}）`:''}${legs[i].wait>=1?` 候車 ${dur(legs[i].wait*60)}・`:' '}${legs[i].miss?`<span style="color:#c84a36">趕不上這班・</span>`:''}${dur(legs[i].sec)}・${km(legs[i].m)} ${num('fare',i,s.fare,'車資')}</span>`:''}</li>`).join('')+`<li class="tot" id="ttTot">${costHTML()}</li>`;
   updCost()}
 function updCost(){const t=$('ttTot');if(t)t.innerHTML=costHTML();const c=dayCost(day());if(TV)$('tvsum').textContent=`出發 ${hhmm(TV.arr[0])}・結束約 ${hhmm(TV.end)}・${TV.st.length} 站・花費 ${money(c.t)}`}
 async function renderTrip(fit){stopPlay();renderDays();$('tvh').textContent=`第 ${S.cur+1} 天路線`;$('playnow').textContent='路線計算中…';$('strip').innerHTML='';$('tt').innerHTML='';
@@ -955,6 +960,7 @@ function spriteSVG(mode,ph,moving){const b=moving?Math.abs(Math.sin(ph*3))*1.6:0
   const wheel=(x,r)=>`<circle cx="${x}" cy="${-r}" r="${r}" fill="#2b2722"/><circle cx="${x}" cy="${-r}" r="${r*.4}" fill="#d9d2c4"/>`;
   if(mode==='scooter')return `<g transform="translate(0 ${-b*.5})">${wheel(-11,5)}${wheel(12,5)}<path d="M-14 -9h18l6-10h4l-4 12h-24z" fill="#c84a36"/><rect x="-6" y="-29" width="9" height="14" rx="3" fill="#3f7fb3"/><circle cx="-1" cy="-34" r="6" fill="#e8c46a" stroke="#2b2722" stroke-width="1"/><path d="M3-22l9 3" stroke="#2b2722" stroke-width="2"/></g>`;
   if(mode==='bus')return `<g transform="translate(0 ${-b*.4})"><rect x="-30" y="-30" width="60" height="24" rx="5" fill="#e8b84a" stroke="#8a5a3a" stroke-width="1.5"/>${[-24,-12,0,12].map(x=>`<rect x="${x}" y="-26" width="9" height="8" rx="1.5" fill="#cfe6ee"/>`).join('')}<rect x="23" y="-26" width="5" height="14" rx="1" fill="#cfe6ee"/>${wheel(-17,5)}${wheel(18,5)}</g>`;
+  if(mode==='metro')return `<g transform="translate(0 ${-b*.3})"><rect x="-32" y="-28" width="64" height="24" rx="9" fill="#e9f3f2" stroke="#1d5f5c" stroke-width="1.5"/><rect x="-32" y="-12" width="64" height="4" fill="#1f8f8a"/>${[-25,-13,-1,11].map(x=>`<rect x="${x}" y="-24" width="9" height="9" rx="2" fill="#8fc4d6"/>`).join('')}<rect x="23" y="-24" width="6" height="12" rx="2" fill="#8fc4d6"/><rect x="-34" y="-3" width="68" height="3" rx="1" fill="#7a6a55"/></g>`;
   if(mode==='plane')return `<g transform="translate(0 ${-14-b*2})"><path d="M-26 0q0-5 6-5h30q10 0 14 5q-4 5-14 5h-30q-6 0-6-5z" fill="#f4f1ea" stroke="#5a5048" stroke-width="1.3"/><path d="M-4-4l-10-14h7l14 14zM-4 4l-10 14h7l14-14z" fill="#6b5a9a"/><path d="M-26 0l-5-10h6l6 7z" fill="#6b5a9a"/>${[-8,-2,4,10].map(x=>`<circle cx="${x}" cy="-1" r="1.6" fill="#8fc4d6"/>`).join('')}</g>`;
   if(mode==='ferry'){const w=moving?Math.sin(ph*4)*1.5:0;return `<g transform="translate(0 ${w})"><path d="M-30-10h60l-9 12h-42z" fill="#2f7fa8" stroke="#1d4f6a" stroke-width="1.3"/><rect x="-16" y="-22" width="28" height="12" rx="2" fill="#f4f1ea" stroke="#5a5048"/>${[-12,-5,2].map(x=>`<rect x="${x}" y="-19" width="5" height="5" rx="1" fill="#8fc4d6"/>`).join('')}<rect x="4" y="-31" width="6" height="9" fill="#c84a36"/><path d="M-36 4q6-4 12 0t12 0t12 0t12 0t12 0t12 0" stroke="#8fc4d6" stroke-width="2" fill="none"/></g>`}
   if(mode==='bike')return `<g transform="translate(0 ${-b*.5})">${wheel(-11,6)}${wheel(11,6)}<path d="M-11-6l8-11h12l2 11M-3-17l-2-4" stroke="#5f8a3c" stroke-width="2.2" fill="none"/><rect x="-6" y="-33" width="9" height="13" rx="3" fill="#3f7fb3"/><circle cx="-1" cy="-37" r="5.5" fill="#f1c9a5" stroke="#2b2722" stroke-width="1"/></g>`;
