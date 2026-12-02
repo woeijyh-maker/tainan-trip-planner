@@ -667,7 +667,7 @@ const BTN_MODES=['walk','bike','scooter','car','bus','ferry','plane'];const PTG=
 const PRI_OPT=[['bus','公車'],['metro','捷運'],['train','火車'],['hsr','高鐵']];
 const PT=m=>m==='bus'||m==='metro'||m==='train'||m==='hsr'||m==='ferry'||m==='plane';
 const KIND={metro:'METRO',ferry:'FERRY',plane:'AIRPLANE',train:'RAIL',hsr:'HSR'};
-const KQ={TRA:'RAIL,REGIONAL_RAIL,LONG_DISTANCE,BUS,COACH',HSRX:'HIGHSPEED_RAIL,RAIL,BUS,COACH',MRTX:'SUBWAY,TRAM,BUS,COACH',METRO:'SUBWAY,TRAM',RAIL:'RAIL',HSR:'HIGHSPEED_RAIL',FERRY:'FERRY',AIRPLANE:'AIRPLANE'};// 查詢參數
+const KQ={TRAONLY:'RAIL,REGIONAL_RAIL,REGIONAL_FAST_RAIL,LONG_DISTANCE',TRA:'RAIL,REGIONAL_RAIL,LONG_DISTANCE,BUS,COACH',HSRX:'HIGHSPEED_RAIL,RAIL,BUS,COACH',MRTX:'SUBWAY,TRAM,BUS,COACH',METRO:'SUBWAY,TRAM',RAIL:'RAIL',HSR:'HIGHSPEED_RAIL',FERRY:'FERRY',AIRPLANE:'AIRPLANE'};// 查詢參數
 const kindOK=(k,m)=>k==='AIRPLANE'?/AIR/.test(m):k==='HSR'?/HIGHSPEED/.test(m):k==='RAIL'?/RAIL|LONG_DISTANCE/.test(m)&&!/HIGHSPEED/.test(m):k==='METRO'?/SUBWAY|METRO|TRAM|MONORAIL/.test(m):m===k;
 // 機場、客運碼頭（台灣全部；日本主要機場）。搭飛機／船的兩端都要在這些地點附近
 const AIRPORTS=[[25.077,121.233],[25.069,121.552],[24.265,120.621],[22.577,120.350],[22.950,120.206],[23.462,120.393],[24.023,121.617],[22.755,121.102],[23.569,119.628],[24.428,118.359],[26.159,119.958],[26.224,120.003],[22.673,121.466],[22.027,121.535],[23.213,119.418],[23.369,119.503],
@@ -697,7 +697,26 @@ const ymd=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${Str
 function tqDate(){let v=S.tqDate;const today=ymd(new Date());if(!v||v<today){v=today;S.tqDate=v}return v}
 const isoT=(date,m)=>{const d=new Date(`${date}T00:00:00+08:00`);return new Date(d.getTime()+m*60000).toISOString()};
 const twMin=iso=>{const d=new Date(iso);const base=new Date(`${tqDate()}T00:00:00+08:00`);return Math.round((d-base)/60000)};
-async function tqFetch(a,b,date,m,arrive,kind){const q=`fromPlace=${a.lat},${a.lng}&toPlace=${b.lat},${b.lng}&time=${encodeURIComponent(isoT(date,m))}&arriveBy=${arrive}&numItineraries=6&searchWindow=${kind==='RAIL'||kind==='HSR'||kind==='TRA'||kind==='HSRX'?10800:kind==='MRTX'?5400:kind==='METRO'||!kind?5400:43200}${kind?`&transitModes=${KQ[kind]}`:''}`;
+// ---------- 台鐵組合：到最近的台鐵站 → 只搭鐵路 → 從台鐵站到目的地 ----------
+// 班次資料把高鐵也標成鐵路，最快的走法常是高鐵，所以另外分三段查，硬是組出「搭台鐵」的走法
+const TRA_ST=[['基隆',25.1320,121.7400],['七堵',25.0929,121.7139],['汐止',25.0686,121.6624],['南港',25.0521,121.6070],['松山',25.0493,121.5781],['臺北',25.0478,121.5170],['萬華',25.0333,121.5000],['板橋',25.0141,121.4637],['樹林',24.9913,121.4245],['鶯歌',24.9541,121.3550],['桃園',24.9892,121.3137],['中壢',24.9537,121.2257],['楊梅',24.9146,121.1454],['湖口',24.9026,121.0441],['竹北',24.8389,121.0094],['新竹',24.8016,120.9716],['竹南',24.6866,120.8810],['苗栗',24.5700,120.8224],['通霄',24.4900,120.6778],['大甲',24.3445,120.5927],['清水',24.2632,120.5697],['沙鹿',24.2381,120.5631],['后里',24.3093,120.7327],['豐原',24.2541,120.7234],['臺中',24.1372,120.6855],['新烏日',24.1094,120.6146],['彰化',24.0817,120.5384],['員林',23.9592,120.5701],['田中',23.8579,120.5912],['二水',23.8130,120.6181],['斗六',23.7117,120.5414],['斗南',23.6730,120.4826],['嘉義',23.4791,120.4410],['新營',23.3066,120.3232],['隆田',23.1934,120.3175],['善化',23.1328,120.2967],['新市',23.0670,120.2909],['永康',23.0383,120.2533],['臺南',22.9971,120.2133],['沙崙',22.9244,120.2858],['岡山',22.7920,120.2985],['新左營',22.6872,120.3075],['高雄',22.6397,120.3021],['鳳山',22.6276,120.3586],['屏東',22.6694,120.4868],['潮州',22.5503,120.5368],['枋寮',22.3678,120.5946],['臺東',22.7937,121.1232],['花蓮',23.9933,121.6015],['宜蘭',24.7546,121.7580],['羅東',24.6778,121.7748],['瑞芳',25.1088,121.8059]];
+const nearTra=p=>{let best=null,d=1e12;for(const [n,la,lo] of TRA_ST){const x=gdist(p,{lat:la,lng:lo});if(x<d){d=x;best={name:n+'車站',lat:la,lng:lo,d:x}}}return best};
+async function tqTrain(a,b,date,m){if(!(inTW(a)&&inTW(b))||gdist(a,b)<15000)return [];
+  const A=nearTra(a),B=nearTra(b);if(!A||!B||A.name===B.name||A.d>40000||B.d>40000)return [];
+  const walkMin=d=>Math.ceil(d/1.2/60);const best=v=>v.slice().sort((p,q)=>p.e-q.e||p.tf-q.tf)[0];
+  // 第一段：起點 → 台鐵站
+  let x1=null,t1=m;if(A.d>900){const v=await tqFetch(a,A,date,m,false,'');x1=best(v);if(!x1)return [];t1=x1.e+3}else t1=m+walkMin(A.d);
+  // 第二段：台鐵站 → 台鐵站（只搭鐵路，排除高鐵）
+  const v2=(await tqFetch(A,B,date,t1,false,'TRAONLY')).filter(x=>x.s>=t1-1).sort((p,q)=>p.e-q.e||p.tf-q.tf).slice(0,2);if(!v2.length)return [];
+  const out=[];for(const x2 of v2){let x3=null;
+    if(B.d>900){try{x3=best(await tqFetch(B,b,date,x2.e+3,false,''))}catch(e){}if(!x3)continue}
+    const segs=[...(x1?x1.segs:[]),...x2.segs.map((g,i)=>i?g:{...g,wb:g.wb+(x1?x1.wf:walkMin(A.d))}),...(x3?x3.segs.map((g,i)=>i?g:{...g,wb:g.wb+x2.wf}):[])];
+    const wf=x3?x3.wf:x2.wf+walkMin(B.d),s=x1?x1.s:x2.s-walkMin(A.d)-2,e=x3?x3.e:x2.e+walkMin(B.d);
+    const main=segs.reduce((mm,g)=>g.e-g.s>(mm?mm.e-mm.s:-1)?g:mm,null);
+    out.push({segs,wf,mm:legMode(main.k),modes:[...new Set(segs.map(g=>legMode(g.k)))],s,e,walk:Math.round(segs.reduce((t,g)=>t+g.wb,0)+wf),tf:segs.length-1,
+      lines:segs.map(g=>g.line),from:segs[0].fn,board:segs[0].s,viaTra:`${A.name}→${B.name}`})}
+  return out}
+async function tqFetch(a,b,date,m,arrive,kind){const q=`fromPlace=${a.lat},${a.lng}&toPlace=${b.lat},${b.lng}&time=${encodeURIComponent(isoT(date,m))}&arriveBy=${arrive}&numItineraries=6&searchWindow=${kind==='RAIL'||kind==='HSR'||kind==='TRA'||kind==='TRAONLY'||kind==='HSRX'?10800:kind==='MRTX'?5400:kind==='METRO'||!kind?5400:43200}${kind?`&transitModes=${KQ[kind]}`:''}`;
   let last;for(const v of ['v5','v4','v1']){try{const r=await fetch(`https://api.transitous.org/api/${v}/plan?${q}`);if(!r.ok){last=new Error('HTTP '+r.status);continue}
     const j=await r.json();
     // 台灣高鐵在資料裡常被標成一般鐵路：用業者或路線名稱辨認
@@ -706,6 +725,7 @@ async function tqFetch(a,b,date,m,arrive,kind){const q=`fromPlace=${a.lat},${a.l
     const its=(j.itineraries||[]).filter(x=>{const L=x.legs||[],T=L.filter(l=>l.mode&&l.mode!=='WALK');if(!T.length)return false;if(!kind)return true;
       const wk=L.filter(l=>l.mode==='WALK').reduce((s,l)=>s+(+l.duration||((new Date(l.endTime)-new Date(l.startTime))/1000)||0),0)/60;
       const hs=T.some(l=>/HIGHSPEED/.test(l.mode));
+      if(kind==='TRAONLY')return !hs&&T.every(l=>/RAIL|LONG_DISTANCE/.test(l.mode))&&wk<=30;
       if(kind==='TRA')return !hs&&T.some(l=>/RAIL|LONG_DISTANCE/.test(l.mode))&&wk<=40;// 火車（台鐵）＋公車接駁，不含高鐵
       if(kind==='HSRX')return hs&&wk<=40;if(kind==='MRTX')return T.some(l=>/SUBWAY|METRO|TRAM|MONORAIL/.test(l.mode))&&wk<=40;
       return T.every(l=>kindOK(kind,l.mode))&&wk<=WALKMAX[kind]});// 只算整段都搭這種交通工具、步行不太遠的
@@ -721,7 +741,7 @@ function tqGet(a,b,m,arrive){const kind=legKind(a),date=tqDate(),k=[a.lat,a.lng,
   if(!TQ[k]){TQ[k]={st:'load'};
     // 公共運輸：另外各查一次「火車＋公車」「高鐵」「捷運」，避免最快的組合把其他方式擠掉
     const extra=kind?[]:['TRA',...(nearHsr(a)||nearHsr(b)?['HSRX']:[]),...(inMrt(a)||inMrt(b)?['MRTX']:[])];
-    Promise.allSettled([tqFetch(a,b,date,m,arrive,kind),...extra.map(x=>tqFetch(a,b,date,m,arrive,x))]).then(rs=>{
+    Promise.allSettled([tqFetch(a,b,date,m,arrive,kind),...extra.map(x=>tqFetch(a,b,date,m,arrive,x)),...(!kind&&!arrive?[tqTrain(a,b,date,m)]:[])]).then(rs=>{
       if(rs[0].status!=='fulfilled'&&rs.every(r=>r.status!=='fulfilled')){const e=rs[0].reason;TQ[k]={st:'err',msg:String(e&&e.message||e)};return render()}
       const seen=new Set(),v=[];rs.forEach(r=>{if(r.status==='fulfilled')r.value.forEach(x=>{const id=`${x.s}|${x.e}|${x.lines.join('/')}`;if(!seen.has(id)){seen.add(id);v.push(x)}})});
       TQ[k]={st:'ok',v:v.sort((p,q)=>p.s-q.s).slice(0,12)};render()})}return TQ[k]}
@@ -973,7 +993,7 @@ function tqPick(st,i,j){const a=st[i];const R=TQK[a.id];const x=R&&R.st==='ok'&&
     prev.tr={line:g.line,...(g.fn?{from:g.fn}:{}),dep:hhmm(dep).slice(0,5),min:Math.max(1,Math.round(arrive-dep)),pick:k?`${key}#${k}`:key};
     if(k)prev.mode=legMode(g.k);
     if(!last){const h=G[k+1];const tight=h.s-g.e-h.wb<3;
-      const X={id:uid(),name:`${h.fn||'轉乘站'}（轉乘）`,lng:+h.flng,lat:+h.flat,stay:0,cat:'other',mode:legMode(h.k),at:hhmm(h.s).slice(0,5),grp:gid,auto:1,...(tight?{tight:1}:{})};
+      const X={id:uid(),name:`${h.fn?(legMode(h.k)==='train'&&!/站/.test(h.fn)?h.fn+'車站':h.fn):'轉乘站'}（轉乘）`,lng:+h.flng,lat:+h.flat,stay:0,cat:'other',mode:legMode(h.k),at:hhmm(h.s).slice(0,5),grp:gid,auto:1,...(tight?{tight:1}:{})};
       if(!isFinite(X.lng)||!isFinite(X.lat)){X.lng=(+a.lng+ +b.lng)/2;X.lat=(+a.lat+ +b.lat)/2}
       ins.push(X);prev=X;dep=h.s}});
   if(gid){a.trg=gid;st.splice(i+1,0,...ins)}
