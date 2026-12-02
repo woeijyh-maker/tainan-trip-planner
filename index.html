@@ -760,7 +760,7 @@ async function search(q){
    const seen=new Set();items=items.filter(it=>{const k=it.name+'|'+(+it.lng).toFixed(4)+'|'+(+it.lat).toFixed(4);if(seen.has(k))return false;seen.add(k);return true});
    items.forEach(it=>{it.km=km(it);const d=it.km<1?Math.round(it.km*1000)+' 公尺':(it.km<10?it.km.toFixed(1):Math.round(it.km))+' 公里';it.sub=(it.sub?it.sub+'・':'')+'距地圖中心約 '+d});
    items.sort((a,b)=>a.km-b.km);items=items.slice(0,10)}
-  ul.innerHTML=items.map((it,i)=>`<li><span><b>${esc(it.name)}</b><small>${esc(it.sub)}</small></span><span class="row"><button class="chip" data-see="${i}" type="button">看位置</button><button class="chip" data-add="${i}" type="button" style="background:var(--stamp);color:#fff;border-color:var(--stamp)">加入</button></span></li>`).join('');
+  ul.innerHTML=items.map((it,i)=>`<li><span><b>${esc(it.name)}</b><small>${esc(it.sub)}</small></span><span class="row"><button class="chip" data-see="${i}" type="button">看位置</button><button class="chip" data-add="${i}" type="button" style="background:var(--stamp);color:#fff;border-color:var(--stamp)">加入</button></span></li>`).join('')+(items[0].km>5?(()=>{const c=(mapOK&&map.getCenter?map.getCenter():{lng:TAINAN.center[0],lat:TAINAN.center[1]});return `<li style="display:block;line-height:1.6;color:var(--mute)">最近的一筆也離地圖中心約 ${Math.round(items[0].km)} 公里，附近的店可能沒被收錄。可以<a href="https://www.google.com/maps/search/${encodeURIComponent(q)}/@${c.lat.toFixed(5)},${c.lng.toFixed(5)},14z" target="_blank" rel="noopener">在 Google 地圖查附近的「${esc(q)}」</a>，長按位置複製座標，貼回搜尋框。</li>`})():'');
   ul._items=items;return items;
 }
 // ---------- 畫面 ----------
