@@ -24,7 +24,7 @@ body{background:var(--paper);color:var(--ink);font:15px/1.5 "Noto Sans TC",syste
 .mapfs svg{width:22px;height:22px}.mapfs .shr{display:none}.mapwrap.fs .mapfs .shr{display:block}.mapwrap.fs .mapfs .exp{display:none}
 .mapwrap.fs{position:fixed!important;inset:0!important;height:auto!important;z-index:60!important;border:0!important}
 .sheeth{display:none}
-.mapopts{position:absolute;left:12px;top:50px;right:120px;z-index:4;display:flex;flex-wrap:wrap;gap:6px;pointer-events:none}.mapopts button{pointer-events:auto}
+.mapopts{position:absolute;left:12px;top:50px;right:58px;z-index:4;display:flex;flex-wrap:wrap;gap:6px;pointer-events:none}.mapopts button{pointer-events:auto}.mapopts button.loc{width:34px;padding:0;display:grid;place-items:center}
 .youdot{width:0;height:0;pointer-events:none}.youdot i{position:absolute;left:-9px;top:-9px;width:18px;height:18px;border-radius:50%;background:#2f7fd8;border:3px solid #fff;box-shadow:0 1px 5px #0007;box-sizing:border-box}.youdot b{position:absolute;left:-22px;top:-22px;width:44px;height:44px;border-radius:50%;background:#2f7fd833;animation:youPulse 1.8s ease-out infinite}@keyframes youPulse{0%{transform:scale(.4);opacity:1}100%{transform:scale(1.4);opacity:0}}
 .mapopts button{min-height:32px;padding:3px 10px;border:1.5px solid #2b2722;border-radius:999px;background:#fffdf6;color:#2b2722;font:500 13px "Noto Sans TC",sans-serif;box-shadow:0 2px 0 #2b2722;cursor:pointer}
 .mapopts button[aria-pressed=true]{background:#c84a36;color:#fff;border-color:#c84a36;box-shadow:0 2px 0 #8a2f22}
@@ -160,7 +160,7 @@ ol.tt .mv{grid-column:2;color:var(--mute);font-size:13px}ol.tt .cw{grid-column:2
   <button type="button" class="mapfs" id="mapfs" aria-label="地圖全螢幕" title="地圖全螢幕"><svg class="exp" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg><svg class="shr" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/></svg></button>
   <div class="grain"></div>
   <div class="maptitle">旅行手帳</div>
-  <div class="mapopts" role="group" aria-label="地圖選項"><button type="button" id="optAll">看全臺</button><button type="button" id="optReal" aria-pressed="false">對照真實街道</button><button type="button" id="optDark" aria-pressed="false">深色</button><button type="button" id="optLoc" aria-pressed="false">你的位置</button></div>
+  <div class="mapopts" role="group" aria-label="地圖選項"><button type="button" id="optAll">看全臺</button><button type="button" id="optReal" aria-pressed="false">對照真實街道</button><button type="button" id="optDark" aria-pressed="false">深色</button><button type="button" id="optLoc" class="loc" aria-pressed="false" aria-label="你的位置" title="你的位置"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="6.5"/><circle cx="12" cy="12" r="2.4" fill="currentColor" stroke="none"/><path d="M12 1.8v3.4M12 18.8v3.4M1.8 12h3.4M18.8 12h3.4"/></svg></button></div>
   <div class="maptip" id="maptip">地圖準備中…</div>
   <div class="mapplay" id="mapplay" hidden><button type="button" id="mplay" aria-label="播放">▶</button><button type="button" id="mslower" class="ms" aria-label="調慢">−</button><span id="mspeed" class="mspd">1×</span><button type="button" id="mfaster" class="ms" aria-label="調快">＋</button><button type="button" id="mstop" aria-label="停止" hidden>■</button><span id="mnow" hidden></span></div>
   <div class="mapmsg" id="mapmsg" hidden><div id="mapmsgt"></div></div>
@@ -1021,12 +1021,12 @@ initMap();render(true);
  const goto=(mm,ll)=>{const z=Math.max(mm.getZoom(),15),ins=window.__svInsetB||0,spm=Math.pow(2,z)/(156543.03*Math.cos(22.9935*Math.PI/180));mm.easeTo({center:[ll[0],ll[1]-(ins/2)/spm/110570],zoom:z,duration:600})};
  const stop=()=>{if(watch!==null)navigator.geolocation.clearWatch(watch);watch=null;if(dot)dot.remove();dot=null;loc.setAttribute('aria-pressed','false')};
  loc.onclick=()=>{const mm=maplibregl.mainMap();if(!mm)return;
-  if(watch!==null){if(dot&&!first){const q=mm.project([dot.getLngLat().lng,dot.getLngLat().lat]),c=mm.el,W=c?c.clientWidth:innerWidth,H=c?c.clientHeight:innerHeight;if(Math.hypot(q.x-W/2,q.y-(H-(window.__svInsetB||0))/2)>60){goto(mm,[dot.getLngLat().lng,dot.getLngLat().lat]);return}}stop();tip('已關閉你的位置');return}
+  if(watch!==null){if(dot&&!first){const q=mm.project([dot.getLngLat().lng,dot.getLngLat().lat]),c=mm.el,W=c?c.clientWidth:innerWidth,H=c?c.clientHeight:innerHeight;if(Math.hypot(q.x-W/2,q.y-(H-(window.__svInsetB||0))/2)>60){goto(mm,[dot.getLngLat().lng,dot.getLngLat().lat]);return}}stop();tip('已關閉定位');return}
   if(!navigator.geolocation){tip('這個瀏覽器沒辦法取得位置');return}
   first=true;loc.setAttribute('aria-pressed','true');tip('正在取得你的位置…');
   watch=navigator.geolocation.watchPosition(p=>{const ll=[p.coords.longitude,p.coords.latitude];
     if(!dot){const el=document.createElement('div');el.className='youdot';el.innerHTML='<b></b><i></i>';el.title='你的位置';dot=new maplibregl.Marker({element:el}).setLngLat(ll).addTo(mm)}else dot.setLngLat(ll);
-    if(first){first=false;goto(mm,ll);tip('已移到你的位置（藍點）。地圖移開後再按可回到藍點，在藍點時再按則關閉')}},
+    if(first){first=false;goto(mm,ll);tip('已移到你的位置（藍點）。地圖移開後再按定位鈕可回到藍點，在藍點時再按則關閉')}},
    e=>{stop();tip(e.code===1?'沒有取得位置權限：請在瀏覽器允許「位置」後再試':'暫時找不到你的位置，請稍後再試')},{enableHighAccuracy:true,maximumAge:15000,timeout:20000})};
 
 })();
