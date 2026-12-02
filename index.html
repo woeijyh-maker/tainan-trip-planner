@@ -100,6 +100,7 @@ ol.stops{list-style:none;margin:0;padding:0}
 .tq.on{border-color:var(--sea);background:#eaf2f8;box-shadow:0 0 0 1px var(--sea) inset}
 .tqnone{display:flex;flex-direction:column;gap:2px;padding:8px 10px;border:1.5px dashed #c84a36;border-radius:9px;background:#fff6f3;font-size:13px;color:var(--mute)}.tqnone b{color:#c84a36;font-size:15px}
 .chip.trnone{color:#c84a36;border-color:#e2a99c;background:#fff6f3}
+.leg [data-tropen]{white-space:normal;text-align:left;max-width:100%;line-height:1.35}
 .leg .wait{color:#3f7fb3}.leg .miss{color:#c84a36;font-weight:700}
 .empty{color:var(--mute);text-align:center;padding:22px 10px;border:2px dashed var(--line);border-radius:14px;margin:10px 0}
 .foot{font-size:12px;color:var(--mute);margin-top:18px}
@@ -614,6 +615,10 @@ const uid=()=>Math.random().toString(36).slice(2,9);
 let S;try{S=JSON.parse(localStorage.getItem('tn-planner')||'null')}catch(e){S=null}
 if(S&&/^台南市區一日遊$|^我的一日遊$/.test(S.title||''))S.title='我的行程';
 if(!S||!Array.isArray(S.days))S={title:'我的行程',days:[{start:'09:00',mode:'walk',stops:[]}],cur:0};
+// 舊資料修正：台灣高鐵（左營－南港）被當成火車的，改回高鐵
+const HSR_LINE=/左營.{0,3}南港|南港.{0,3}左營|台灣高鐵|高速鐵路/;
+S.days.forEach(d=>(d.stops||[]).forEach(s=>{if(s.tr&&HSR_LINE.test(s.tr.line||'')){s.tr.line=s.tr.line.replace(/火車/g,'高鐵');if(s.mode==='train')s.mode='hsr'}
+  if(s.auto&&/^[^高]{1,4}（轉乘）$/.test(s.name)&&s.tr&&HSR_LINE.test(s.tr.line||''))s.name=s.name.replace(/^(.+)（轉乘）$/,'高鐵$1站（轉乘）')}));
 let sel=null;
 const save=()=>{try{localStorage.setItem('tn-planner',JSON.stringify(S))}catch(e){}};
 const day=()=>S.days[S.cur]||(S.cur=0,S.days[0]);
@@ -688,7 +693,11 @@ const isoT=(date,m)=>{const d=new Date(`${date}T00:00:00+08:00`);return new Date
 const twMin=iso=>{const d=new Date(iso);const base=new Date(`${tqDate()}T00:00:00+08:00`);return Math.round((d-base)/60000)};
 async function tqFetch(a,b,date,m,arrive,kind){const q=`fromPlace=${a.lat},${a.lng}&toPlace=${b.lat},${b.lng}&time=${encodeURIComponent(isoT(date,m))}&arriveBy=${arrive}&numItineraries=6&searchWindow=${kind==='RAIL'||kind==='HSR'?10800:kind==='METRO'||!kind?5400:43200}${kind?`&transitModes=${KQ[kind]}`:''}`;
   let last;for(const v of ['v5','v4','v1']){try{const r=await fetch(`https://api.transitous.org/api/${v}/plan?${q}`);if(!r.ok){last=new Error('HTTP '+r.status);continue}
-    const j=await r.json();const its=(j.itineraries||[]).filter(x=>{const L=x.legs||[],T=L.filter(l=>l.mode&&l.mode!=='WALK');if(!T.length)return false;if(!kind)return true;
+    const j=await r.json();
+    // 台灣高鐵在資料裡常被標成一般鐵路：用業者或路線名稱辨認
+    (j.itineraries||[]).forEach(x=>(x.legs||[]).forEach(l=>{if(l.mode&&l.mode!=='WALK'&&!/HIGHSPEED/.test(l.mode)&&(/高鐵|高速鐵路|THSR|High Speed/i.test(l.agencyName||'')||HSR_LINE.test(`${l.routeShortName||''} ${l.routeLongName||''}`)))l.mode='HIGHSPEED_RAIL';
+      if(/HIGHSPEED/.test(l.mode||''))['from','to'].forEach(p=>{const o=l[p];if(o&&o.name&&!/高鐵/.test(o.name)&&/[\u4e00-\u9fff]/.test(o.name))o.name=`高鐵${o.name.replace(/站$/,'')}站`})}));
+    const its=(j.itineraries||[]).filter(x=>{const L=x.legs||[],T=L.filter(l=>l.mode&&l.mode!=='WALK');if(!T.length)return false;if(!kind)return true;
       const wk=L.filter(l=>l.mode==='WALK').reduce((s,l)=>s+(+l.duration||((new Date(l.endTime)-new Date(l.startTime))/1000)||0),0)/60;
       return T.every(l=>kindOK(kind,l.mode))&&wk<=WALKMAX[kind]});// 只算整段都搭這種交通工具、步行不太遠的
     return its.map(x=>{const T=x.legs.filter(l=>l.mode!=='WALK');const segs=[];let wk=0;const lab=l=>`${TMODE[l.mode]||'車'} ${l.routeShortName||l.routeLongName||l.headsign||''}`.trim();
