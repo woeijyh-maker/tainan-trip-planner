@@ -650,7 +650,18 @@ function seaRoute(a,b,m){const R=6371000,r=x=>x*Math.PI/180,la1=r(+a.lat),la2=r(
   const k=m==='plane'?.12:.04,mx=(+a.lng+ +b.lng)/2,my=(+a.lat+ +b.lat)/2,px=-(+b.lat-+a.lat)*k,py=(+b.lng-+a.lng)*k,geo=[];
   for(let i=0;i<=40;i++){const t=i/40,u=1-t;geo.push([u*u*+a.lng+2*u*t*(mx+px)+t*t*+b.lng,u*u*+a.lat+2*u*t*(my+py)+t*t*+b.lat])}
   const sec=m==='plane'?d/139+2400:d/8.3+900;return{sec,m:d,geo,delay:0,est:true}}
-async function route(a,b,m){if(MODES[m]&&MODES[m].sea)return seaRoute(a,b,m);const B=await carRoute(a,b);const d=B.m;let sec;
+// 班次附的實際路線（鐵路、公車路線）優先；火車／高鐵／捷運沒有路線資料時畫直線弧，不沿道路畫
+function decPoly(str,prec){const f=10**prec,out=[];let i=0,lat=0,lng=0;while(i<str.length){let r=0,sh=0,b;do{b=str.charCodeAt(i++)-63;r|=(b&31)<<sh;sh+=5}while(b>=32);lat+=r&1?~(r>>1):r>>1;r=0;sh=0;do{b=str.charCodeAt(i++)-63;r|=(b&31)<<sh;sh+=5}while(b>=32);lng+=r&1?~(r>>1):r>>1;out.push([lng/f,lat/f])}return out}
+// 解出班次路線；精度不確定時，挑起點最接近上車站的那種
+function legGeo(l){const G=l.legGeometry;if(!G||!G.points)return null;const f=l.from||{};let best=null,bd=1e12;
+  for(const p of [G.precision,6,7,5].filter((v,i,A)=>v!=null&&A.indexOf(v)===i)){try{const g=decPoly(G.points,p);if(g.length<2)continue;const d=isFinite(+f.lat)?gdist({lat:g[0][1],lng:g[0][0]},{lat:+f.lat,lng:+(f.lon??f.lng)}):0;if(d<bd){bd=d;best=g}}catch(e){}}
+  if(!best||bd>5000)return null;const n=Math.ceil(best.length/150);return best.filter((p,i)=>i%n===0||i===best.length-1).map(([x,y])=>[+x.toFixed(5),+y.toFixed(5)])}
+const geoLen=g=>{let t=0;for(let i=1;i<g.length;i++)t+=gdist({lat:g[i-1][1],lng:g[i-1][0]},{lat:g[i][1],lng:g[i][0]});return t};
+async function route(a,b,m){if(MODES[m]&&MODES[m].sea)return seaRoute(a,b,m);
+  const rail=m==='train'||m==='hsr'||m==='metro';
+  if(PT(m)&&a.tr&&Array.isArray(a.tr.geo)&&a.tr.geo.length>1){const g=[[+a.lng,+a.lat],...a.tr.geo,[+b.lng,+b.lat]];const d=geoLen(g);
+    return{sec:(+a.tr.min||d/(rail?15:8)/60)*60,m:d,geo:g,delay:0}}
+  if(rail){const S=seaRoute(a,b,'ferry'),d=S.m*1.15;const sec=m==='metro'?(d<500?d/1.25:d/8.5+600):m==='train'?(d<1000?d/1.25:d/15+900):(d<1000?d/1.25:d/55+1500);return{sec,m:d,geo:S.geo,delay:0,est:true}}const B=await carRoute(a,b);const d=B.m;let sec;
   if(m==='walk')sec=d/1.25;else if(m==='bike')sec=d/3.9;else if(m==='bus')sec=d<500?d/1.25:B.sec*1.5+480;else if(m==='metro')sec=d<500?d/1.25:d/8.5+600;else if(m==='train')sec=d<1000?d/1.25:d/15+900;else if(m==='hsr')sec=d<1000?d/1.25:d/55+1500;else if(m==='scooter')sec=B.sec*.95;else sec=B.sec;
   return{sec,m:d,geo:B.geo,delay:m==='car'||m==='scooter'?B.delay:0}}
 // ---------- 時間 ----------
@@ -731,7 +742,7 @@ async function tqFetch(a,b,date,m,arrive,kind){const q=`fromPlace=${a.lat},${a.l
       return T.every(l=>kindOK(kind,l.mode))&&wk<=WALKMAX[kind]});// 只算整段都搭這種交通工具、步行不太遠的
     return its.map(x=>{const T=x.legs.filter(l=>l.mode!=='WALK');const segs=[];let wk=0;const lab=l=>`${TMODE[l.mode]||'車'} ${l.routeShortName||l.routeLongName||l.headsign||''}`.trim();
       x.legs.forEach(l=>{if(l.mode==='WALK'){wk+=(+l.duration||((new Date(l.endTime)-new Date(l.startTime))/1000)||0)/60;return}
-        const f=l.from||{};segs.push({k:l.mode,line:lab(l),fn:f.name||'',flat:f.lat,flng:f.lon??f.lng,s:twMin(l.startTime),e:twMin(l.endTime),wb:Math.round(wk)});wk=0});const walk=x.legs.filter(l=>l.mode==='WALK').reduce((s,l)=>s+(+l.duration||0),0);
+        const f=l.from||{};segs.push({k:l.mode,geo:legGeo(l),line:lab(l),fn:f.name||'',flat:f.lat,flng:f.lon??f.lng,s:twMin(l.startTime),e:twMin(l.endTime),wb:Math.round(wk)});wk=0});const walk=x.legs.filter(l=>l.mode==='WALK').reduce((s,l)=>s+(+l.duration||0),0);
       const main=segs.reduce((m,g)=>g.e-g.s>(m?m.e-m.s:-1)?g:m,null);
       return{segs,wf:Math.round(wk),mm:legMode(main?main.k:'BUS'),modes:[...new Set(segs.map(g=>legMode(g.k)))],mrt:T.some(l=>/SUBWAY|METRO|TRAM/.test(l.mode)),s:twMin(x.startTime),e:twMin(x.endTime),walk:Math.round(walk/60),tf:+x.transfers||Math.max(0,T.length-1),
         lines:T.map(l=>`${TMODE[l.mode]||'車'} ${l.routeShortName||l.routeLongName||l.headsign||''}`.trim()),from:(T[0].from&&T[0].from.name)||'',board:twMin(T[0].startTime)}})}
@@ -990,7 +1001,7 @@ function tqPick(st,i,j){const a=st[i];const R=TQK[a.id];const x=R&&R.st==='ok'&&
   const gid=G.length>1?uid():null;const tL=TQT[a.id]??-1e9;let prev=a,dep=Math.max(G[0].s-wbuf(G[0].wb),Math.min(tL,G[0].s-G[0].wb));const ins=[];
   G.forEach((g,k)=>{const last=k===G.length-1;
     const arrive=last?g.e+wbuf(wf):Math.min(g.e+wbuf(G[k+1].wb),G[k+1].s);
-    prev.tr={line:g.line,...(g.fn?{from:g.fn}:{}),dep:hhmm(dep).slice(0,5),min:Math.max(1,Math.round(arrive-dep)),pick:k?`${key}#${k}`:key};
+    prev.tr={line:g.line,...(g.geo?{geo:g.geo}:{}),...(g.fn?{from:g.fn}:{}),dep:hhmm(dep).slice(0,5),min:Math.max(1,Math.round(arrive-dep)),pick:k?`${key}#${k}`:key};
     if(k)prev.mode=legMode(g.k);
     if(!last){const h=G[k+1];const tight=h.s-g.e-h.wb<3;
       const X={id:uid(),name:`${h.fn?(legMode(h.k)==='train'&&!/站/.test(h.fn)?h.fn+'車站':h.fn):'轉乘站'}（轉乘）`,lng:+h.flng,lat:+h.flat,stay:0,cat:'other',mode:legMode(h.k),at:hhmm(h.s).slice(0,5),grp:gid,auto:1,...(tight?{tight:1}:{})};
@@ -1029,7 +1040,7 @@ stopsEl.addEventListener('change',e=>{const t=e.target,li=t.closest('.stop');
 stopsEl.addEventListener('focusin',e=>{const li=e.target.closest('.stop');if(li&&li.dataset.id!==sel)pick(li.dataset.id,false)});
 $('exp').addEventListener('click',async()=>{try{await navigator.clipboard.writeText(JSON.stringify(S));toast('行程已複製，可以貼到記事本保存')}catch(e){toast('無法複製，請改用電腦版匯出')}});
 $('imp').addEventListener('change',async e=>{const f=e.target.files[0];if(!f)return;try{const j=JSON.parse(await f.text());if(!Array.isArray(j.days))throw 0;
-  j.days.forEach(d=>{d.stops=(d.stops||[]).filter(s=>isFinite(+s.lng)&&isFinite(+s.lat)).map(s=>({id:uid(),name:String(s.name||'點位'),lng:+s.lng,lat:+s.lat,stay:Math.max(0,+s.stay||0),cat:CATS[s.cat]?s.cat:'sight',mode:MODES[s.mode]?s.mode:null,...(s.carry?{carry:true}:{}),...(s.grp?{grp:String(s.grp)}:{}),...(s.trg?{trg:String(s.trg)}:{}),...(s.auto?{auto:1}:{}),...(s.tight?{tight:1}:{}),...(/^\d{1,2}:\d{2}$/.test(s.at||'')?{at:s.at}:{}),...(s.tr&&typeof s.tr==='object'?{tr:{...(s.tr.line?{line:String(s.tr.line)}:{}),...(s.tr.from?{from:String(s.tr.from)}:{}),...(/^\d{1,2}:\d{2}$/.test(s.tr.dep||'')?{dep:s.tr.dep}:{}),...(+s.tr.min>0?{min:Math.round(+s.tr.min)}:{}),...(s.tr.pick?{pick:String(s.tr.pick)}:{})}}:{}),...(+s.cost?{cost:+s.cost}:{})}));d.start=d.start||'09:00';d.mode=MODES[d.mode]?d.mode:'walk'});
+  j.days.forEach(d=>{d.stops=(d.stops||[]).filter(s=>isFinite(+s.lng)&&isFinite(+s.lat)).map(s=>({id:uid(),name:String(s.name||'點位'),lng:+s.lng,lat:+s.lat,stay:Math.max(0,+s.stay||0),cat:CATS[s.cat]?s.cat:'sight',mode:MODES[s.mode]?s.mode:null,...(s.carry?{carry:true}:{}),...(s.grp?{grp:String(s.grp)}:{}),...(s.trg?{trg:String(s.trg)}:{}),...(s.auto?{auto:1}:{}),...(s.tight?{tight:1}:{}),...(/^\d{1,2}:\d{2}$/.test(s.at||'')?{at:s.at}:{}),...(s.tr&&typeof s.tr==='object'?{tr:{...(s.tr.line?{line:String(s.tr.line)}:{}),...(s.tr.from?{from:String(s.tr.from)}:{}),...(/^\d{1,2}:\d{2}$/.test(s.tr.dep||'')?{dep:s.tr.dep}:{}),...(+s.tr.min>0?{min:Math.round(+s.tr.min)}:{}),...(s.tr.pick?{pick:String(s.tr.pick)}:{}),...(Array.isArray(s.tr.geo)?{geo:s.tr.geo.filter(p=>Array.isArray(p)&&isFinite(+p[0])&&isFinite(+p[1])).slice(0,400)}:{})}}:{}),...(+s.cost?{cost:+s.cost}:{})}));d.start=d.start||'09:00';d.mode=MODES[d.mode]?d.mode:'walk'});
   S={title:String(j.title||'匯入的行程'),days:j.days.length?j.days:[{start:'09:00',mode:'walk',stops:[]}],cur:0};sel=null;save();render(true);toast('已匯入行程')}catch(_){toast('檔案格式不對，無法匯入')}e.target.value=''});
 $('clr').addEventListener('click',e=>{const b=e.currentTarget;if(!day().stops.length)return;if(!b.dataset.sure){b.dataset.sure=1;b.textContent='再按一次確認清空';setTimeout(()=>{delete b.dataset.sure;b.textContent='清空這一天'},3000);return}
   day().stops=[];delete b.dataset.sure;b.textContent='清空這一天';sel=null;save();render()});
