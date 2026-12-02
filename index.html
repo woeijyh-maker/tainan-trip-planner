@@ -85,6 +85,13 @@ ol.stops{list-style:none;margin:0;padding:0}
 .modes button[aria-pressed=true]{background:var(--sea);border-color:var(--sea);color:#fff;font-weight:700}
 .leg .r{color:var(--ink);font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
 .leg .err{color:var(--stamp)}
+.trbox{flex-basis:100%;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 10px;background:#f6f1e6;border:1px solid #e3d6bb;border-radius:10px;padding:8px 10px;color:var(--ink)}
+.trbox label{display:flex;flex-direction:column;gap:2px;font-size:12px;color:var(--mute)}
+.trbox input{font:inherit;font-size:14px;padding:5px 7px;border:1px solid #d9c7a0;border-radius:7px;background:#fff;min-width:0}
+.trbox .full{grid-column:1/-1}
+.trbox a{color:var(--sea);font-weight:700;text-decoration:none}
+.trbox .hint{font-size:12px;color:var(--mute)}
+.leg .wait{color:#3f7fb3}.leg .miss{color:#c84a36;font-weight:700}
 .empty{color:var(--mute);text-align:center;padding:22px 10px;border:2px dashed var(--line);border-radius:14px;margin:10px 0}
 .foot{font-size:12px;color:var(--mute);margin-top:18px}
 .foot a{color:var(--sea)}
@@ -627,6 +634,20 @@ async function route(a,b,m){if(MODES[m]&&MODES[m].sea)return seaRoute(a,b,m);con
 // ---------- 時間 ----------
 const toMin=t=>{const [h,m]=String(t||'09:00').split(':').map(Number);return (h||0)*60+(m||0)};
 const hhmm=m=>{m=Math.round(m);const d=Math.floor(m/1440);m=((m%1440)+1440)%1440;return `${String(Math.floor(m/60)).padStart(2,'0')}:${String(m%60).padStart(2,'0')}${d>0?`（+${d}天）`:''}`};
+// 公車交通資訊：發車時間（要等）、自填車程（取代估計）
+const trStep=(s,m,t,sec)=>{const T=(m==='bus'&&s.tr)||{};let w=0,miss=0;if(T.dep){let x=toMin(T.dep);while(x+720<t)x+=1440;if(x>=t)w=x-t;else miss=Math.round(t-x)}
+  const sec2=+T.min>0?T.min*60:sec;return{t:t+w+sec2/60,wait:w,miss,sec:sec2,own:+T.min>0}};
+const trSum=T=>T?[T.line,T.from&&T.from+' 上車',T.dep&&T.dep+' 發車'].filter(Boolean).join('・'):'';
+const trOpen=new Set();
+function trHTML(a,b){const T=a.tr||{},op=trOpen.has(a.id),sm=trSum(a.tr);
+  const g=`https://www.google.com/maps/dir/?api=1&origin=${a.lat},${a.lng}&destination=${b.lat},${b.lng}&travelmode=transit`;
+  return `<button class="chip" data-tropen type="button" aria-expanded="${op}">${op?'收起交通資訊':'交通資訊'}${!op&&sm?`：${esc(sm)}`:''}</button>`+(op?`<div class="trbox">
+   <label>搭乘路線<input data-tr="line" value="${esc(T.line||'')}" placeholder="例：2 路、紅 3、99 台江線"></label>
+   <label>上車站<input data-tr="from" value="${esc(T.from||'')}" placeholder="例：赤崁樓站"></label>
+   <label>發車時間<input type="time" data-tr="dep" value="${esc(T.dep||'')}"></label>
+   <label>車程（分）<input type="number" inputmode="numeric" min="0" step="1" data-tr="min" value="${+T.min||''}" placeholder="不填用估計"></label>
+   <div class="full"><a href="${g}" target="_blank" rel="noopener">用 Google 地圖查路線與班次 ↗</a></div>
+   <div class="full hint">填了發車時間會算進候車時間；填了車程就取代估計值。</div></div>`:'')}
 // 指定時間：早到就等，晚到就標示晚了幾分
 const atStep=(s,i,t)=>{if(!s.at)return{arr:t,start:t,wait:0,late:0};const f=toMin(s.at);if(!i)return{arr:f,start:f,wait:0,late:0};
   let x=f;while(x+720<t)x+=1440;return t<=x?{arr:t,start:x,wait:x-t,late:0}:{arr:t,start:t,wait:0,late:Math.round(t-x)}};
@@ -794,10 +815,10 @@ async function render(fit){syncCarry();
         <select data-f="cat" aria-label="類型">${Object.entries(CATS).map(([k,v])=>`<option value="${k}"${(s.cat||'sight')===k?' selected':''}>${v[0]}</option>`).join('')}</select>
         <button class="ib" data-mv="-1" type="button" aria-label="往前移"${i?'':' disabled'}>↑</button><button class="ib" data-mv="1" type="button" aria-label="往後移"${i<st.length-1?'':' disabled'}>↓</button><button class="ib del" data-del type="button" aria-label="刪除">✕</button></div></li>`);
       if(i<st.length-1){const L=legs[i];let info;
-        if(L.r){t+=L.r.sec/60;tot+=L.r.sec;dist+=L.r.m;info=`<span class="r">${dur(L.r.sec)}</span><span>${km(L.r.m)}</span>`}
+        if(L.r){const q=trStep(s,L.m,t,L.r.sec);t=q.t;tot+=q.sec;dist+=L.r.m;info=`${q.wait>=1?`<span class="wait">候車 ${dur(q.wait*60)}</span>`:''}${q.miss?`<span class="miss">趕不上 ${esc(s.tr.dep)} 這班（晚 ${dur(q.miss*60)}）</span>`:''}<span class="r">${L.m==='bus'&&!q.own?'約 ':''}${dur(q.sec)}</span><span>${km(L.r.m)}</span>`}
         else if(L.err){bad++;info=`<span class="err">算不出路線（${esc(L.err)}）。如果要跨海，請改選「搭船」或「飛機」。</span><button class="chip" data-retry type="button">重試</button>`}
         else{pend++;info='<span>計算中…</span>'}
-        rows.push(`<li class="leg" data-leg="${i}"><span class="modes" role="group" aria-label="第 ${i+1} 段交通方式">${Object.entries(MODES).map(([k,v])=>`<button type="button" data-mode="${k}" aria-pressed="${L.m===k}">${v.n}</button>`).join('')}</span>${info}</li>`)}});
+        rows.push(`<li class="leg" data-leg="${i}"><span class="modes" role="group" aria-label="第 ${i+1} 段交通方式">${Object.entries(MODES).map(([k,v])=>`<button type="button" data-mode="${k}" aria-pressed="${L.m===k}">${v.n}</button>`).join('')}</span>${info}${L.m==='bus'?trHTML(s,st[i+1]):''}</li>`)}});
     $('stops').innerHTML=rows.join('');
     $('sum').innerHTML=`出發 <b>${hhmm(toMin(d.start))}</b>・結束約 <b>${hhmm(t)}</b>・${st.length} 站・移動共 <b>${dur(tot||60)}</b>（${km(dist)}）${lates?`・<span style="color:var(--stamp)">${lates} 站趕不上指定時間</span>`:''}${pend?'・計算中…':''}${bad?`・<span style="color:var(--stamp)">${bad} 段算不出</span>`:''}`;
     setRoute(legs.filter(L=>L.r).map(L=>({type:'Feature',properties:{mode:L.m},geometry:{type:'LineString',coordinates:L.r.geo}})))};
@@ -828,7 +849,8 @@ $('defmode').addEventListener('change',e=>{day().mode=e.target.value;save();rend
 $('fit').addEventListener('click',fitDay);
 const stopsEl=$('stops');
 stopsEl.addEventListener('click',e=>{const t=e.target;const leg=t.closest('.leg');const li=t.closest('.stop');const st=day().stops;
-  if(leg){const i=+leg.dataset.leg;if(t.dataset.mode){st[i].mode=t.dataset.mode;save();render()}else if(t.hasAttribute('data-retry'))render();return}
+  if(leg){const i=+leg.dataset.leg;if(t.closest('.trbox'))return;if(t.closest('[data-tropen]')){const id=st[i].id;trOpen.has(id)?trOpen.delete(id):trOpen.add(id);render();return}
+    if(t.dataset.mode){st[i].mode=t.dataset.mode;if(t.dataset.mode==='bus')trOpen.add(st[i].id);save();render()}else if(t.hasAttribute('data-retry'))render();return}
   if(!li)return;const i=st.findIndex(s=>s.id===li.dataset.id);if(i<0)return;
   if(t.hasAttribute('data-atset')){const a=li.querySelector('.times b');const v=(a&&i?a.textContent:day().start).slice(0,5);const mm=Math.ceil(toMin(v)/15)*15;st[i].at=hhmm(mm).slice(0,5);save();render();setTimeout(()=>{const x=stopsEl.querySelector(`[data-id="${st[i].id}"] [data-f="at"]`);x&&x.focus()},50);return}
   if(t.hasAttribute('data-atclr')){delete st[i].at;save();render();return}
@@ -836,12 +858,14 @@ stopsEl.addEventListener('click',e=>{const t=e.target;const leg=t.closest('.leg'
   if(t.dataset.mv){const j=i+(+t.dataset.mv);if(j<0||j>=st.length)return;[st[i],st[j]]=[st[j],st[i]];save();render();return}
   if(t.hasAttribute('data-del')){const [x]=st.splice(i,1);save();render();toast(`已刪除：${x.name}`);return}
   if(!t.closest('input,select,button'))pick(li.dataset.id,false)});
-stopsEl.addEventListener('change',e=>{const t=e.target,li=t.closest('.stop');if(!li||!t.dataset.f)return;const s=day().stops.find(x=>x.id===li.dataset.id);if(!s)return;
+stopsEl.addEventListener('change',e=>{const t=e.target,li=t.closest('.stop');
+  if(t.dataset.tr){const lg=t.closest('.leg');const s=lg&&day().stops[+lg.dataset.leg];if(!s)return;const T={...(s.tr||{})},k=t.dataset.tr;let v=String(t.value).trim();
+    if(k==='min')v=Math.max(0,Math.round(+v||0))||'';if(v)T[k]=v;else delete T[k];if(Object.keys(T).length)s.tr=T;else delete s.tr;save();render();return}if(!li||!t.dataset.f)return;const s=day().stops.find(x=>x.id===li.dataset.id);if(!s)return;
   if(t.dataset.f==='stay')s.stay=Math.max(0,Math.round(+t.value||0));else if(t.dataset.f==='at'){if(t.value)s.at=t.value.slice(0,5);else delete s.at}else if(t.dataset.f==='name'){s.name=t.value.trim()||s.name;delete s.carry}else s.cat=t.value;save();render()});
 stopsEl.addEventListener('focusin',e=>{const li=e.target.closest('.stop');if(li&&li.dataset.id!==sel)pick(li.dataset.id,false)});
 $('exp').addEventListener('click',async()=>{try{await navigator.clipboard.writeText(JSON.stringify(S));toast('行程已複製，可以貼到記事本保存')}catch(e){toast('無法複製，請改用電腦版匯出')}});
 $('imp').addEventListener('change',async e=>{const f=e.target.files[0];if(!f)return;try{const j=JSON.parse(await f.text());if(!Array.isArray(j.days))throw 0;
-  j.days.forEach(d=>{d.stops=(d.stops||[]).filter(s=>isFinite(+s.lng)&&isFinite(+s.lat)).map(s=>({id:uid(),name:String(s.name||'點位'),lng:+s.lng,lat:+s.lat,stay:Math.max(0,+s.stay||0),cat:CATS[s.cat]?s.cat:'sight',mode:MODES[s.mode]?s.mode:null,...(s.carry?{carry:true}:{}),...(/^\d{1,2}:\d{2}$/.test(s.at||'')?{at:s.at}:{}),...(+s.cost?{cost:+s.cost}:{})}));d.start=d.start||'09:00';d.mode=MODES[d.mode]?d.mode:'walk'});
+  j.days.forEach(d=>{d.stops=(d.stops||[]).filter(s=>isFinite(+s.lng)&&isFinite(+s.lat)).map(s=>({id:uid(),name:String(s.name||'點位'),lng:+s.lng,lat:+s.lat,stay:Math.max(0,+s.stay||0),cat:CATS[s.cat]?s.cat:'sight',mode:MODES[s.mode]?s.mode:null,...(s.carry?{carry:true}:{}),...(/^\d{1,2}:\d{2}$/.test(s.at||'')?{at:s.at}:{}),...(s.tr&&typeof s.tr==='object'?{tr:{...(s.tr.line?{line:String(s.tr.line)}:{}),...(s.tr.from?{from:String(s.tr.from)}:{}),...(/^\d{1,2}:\d{2}$/.test(s.tr.dep||'')?{dep:s.tr.dep}:{}),...(+s.tr.min>0?{min:Math.round(+s.tr.min)}:{})}}:{}),...(+s.cost?{cost:+s.cost}:{})}));d.start=d.start||'09:00';d.mode=MODES[d.mode]?d.mode:'walk'});
   S={title:String(j.title||'匯入的行程'),days:j.days.length?j.days:[{start:'09:00',mode:'walk',stops:[]}],cur:0};sel=null;save();render(true);toast('已匯入行程')}catch(_){toast('檔案格式不對，無法匯入')}e.target.value=''});
 $('clr').addEventListener('click',e=>{const b=e.currentTarget;if(!day().stops.length)return;if(!b.dataset.sure){b.dataset.sure=1;b.textContent='再按一次確認清空';setTimeout(()=>{delete b.dataset.sure;b.textContent='清空這一天'},3000);return}
   day().stops=[];delete b.dataset.sure;b.textContent='清空這一天';sel=null;save();render()});
@@ -853,7 +877,7 @@ let TV=null; // {d,st,legs,arr,dep}
 async function computeDay(){const d=day(),st=d.stops;const legs=await Promise.allSettled(st.slice(0,-1).map((s,i)=>route(s,st[i+1],s.mode||d.mode||'walk')));
   const bad=legs.findIndex(x=>x.status!=='fulfilled');if(bad>=0)return{err:`第 ${bad+1} 段路線算不出來（${legs[bad].reason&&legs[bad].reason.message||'網路錯誤'}）`};
   let t=toMin(d.start);const arr=[],dep=[],wait=[],late=[],L=legs.map((x,i)=>({...x.value,mode:st[i].mode||d.mode||'walk'}));
-  st.forEach((s,i)=>{const A=atStep(s,i,t);arr.push(A.start);wait.push(A.wait);late.push(A.late);t=A.start+(+s.stay||0);dep.push(t);if(i<L.length)t+=L[i].sec/60});return{d,st,legs:L,arr,dep,wait,late,end:dep[dep.length-1]}}
+  st.forEach((s,i)=>{const A=atStep(s,i,t);arr.push(A.start);wait.push(A.wait);late.push(A.late);t=A.start+(+s.stay||0);dep.push(t);if(i<L.length){const q=trStep(s,L[i].mode,t,L[i].sec);L[i].sec=q.sec;L[i].wait=q.wait;L[i].miss=q.miss;t=q.t}});return{d,st,legs:L,arr,dep,wait,late,end:dep[dep.length-1]}}
 function stripPos(n){const xs=[70,210,350],P=[];for(let i=0;i<n;i++){const r=Math.floor(i/3),c=i%3,col=r%2?2-c:c;P.push({x:xs[col],y:62+r*122,r,col})}return P}
 function drawStrip(){const {st,legs,arr,dep}=TV,P=stripPos(st.length),H=P[P.length-1].y+70;const sv=$('strip');sv.setAttribute('viewBox',`0 0 420 ${H}`);
   let g='';legs.forEach((L,i)=>{const a=P[i],b=P[i+1],mx=(a.x+b.x)/2,my=(a.y+b.y)/2,c=L.mode==='walk'?'#3f7fb3':L.mode==='bike'?'#5f8a3c':L.mode==='bus'?'#c28a2c':L.mode==='ferry'?'#2f7fa8':L.mode==='plane'?'#6b5a9a':'#c84a36';
@@ -875,7 +899,7 @@ function costHTML(){const c=dayCost(day());let h=`<b>第 ${S.cur+1} 天花費合
    h+=`<b class="grand">全部 ${S.days.length} 天總花費 ${money(T.t)}</b><span>（點位花費 ${money(T.a)}＋車資 ${money(T.f)}）</span>`}
   else if(S.days.length>1)h+=`<span>總行程合計會顯示在最後一天（第 ${S.days.length} 天）。</span>`;return h}
 function drawTT(){const {st,legs,arr,dep}=TV,W=TV.wait||[],LT=TV.late||[];const num=(k,i,v,l)=>`<label class="cost">${l} NT$<input type="number" inputmode="numeric" min="0" step="10" data-${k}="${i}" value="${+v||''}" placeholder="0" aria-label="${l}（新台幣）"></label>`;
-  $('tt').innerHTML=st.map((s,i)=>`<li data-i="${i}"><span class="t">${hhmm(arr[i])}</span><span><b>${esc(s.name)}</b>${s.at?`<span class="wait">・指定 ${esc(s.at)}</span>`:''}${W[i]>=1?`・先等 ${dur(W[i]*60)}`:''}${LT[i]?`<span style="color:#c84a36">・晚 ${dur(LT[i]*60)}</span>`:''}${(+s.stay||0)?`・停留 ${dur(s.stay*60)}（到 ${hhmm(dep[i])}）`:''}</span><span class="cw">${num('cost',i,s.cost,'花費')}</span>${legs[i]?`<span class="mv">↓ ${MODES[legs[i].mode].n} ${dur(legs[i].sec)}・${km(legs[i].m)} ${num('fare',i,s.fare,'車資')}</span>`:''}</li>`).join('')+`<li class="tot" id="ttTot">${costHTML()}</li>`;
+  $('tt').innerHTML=st.map((s,i)=>`<li data-i="${i}"><span class="t">${hhmm(arr[i])}</span><span><b>${esc(s.name)}</b>${s.at?`<span class="wait">・指定 ${esc(s.at)}</span>`:''}${W[i]>=1?`・先等 ${dur(W[i]*60)}`:''}${LT[i]?`<span style="color:#c84a36">・晚 ${dur(LT[i]*60)}</span>`:''}${(+s.stay||0)?`・停留 ${dur(s.stay*60)}（到 ${hhmm(dep[i])}）`:''}</span><span class="cw">${num('cost',i,s.cost,'花費')}</span>${legs[i]?`<span class="mv">↓ ${MODES[legs[i].mode].n}${legs[i].mode==='bus'&&trSum(s.tr)?`（${esc(trSum(s.tr))}）`:''}${legs[i].wait>=1?` 候車 ${dur(legs[i].wait*60)}・`:' '}${legs[i].miss?`<span style="color:#c84a36">趕不上這班・</span>`:''}${dur(legs[i].sec)}・${km(legs[i].m)} ${num('fare',i,s.fare,'車資')}</span>`:''}</li>`).join('')+`<li class="tot" id="ttTot">${costHTML()}</li>`;
   updCost()}
 function updCost(){const t=$('ttTot');if(t)t.innerHTML=costHTML();const c=dayCost(day());if(TV)$('tvsum').textContent=`出發 ${hhmm(TV.arr[0])}・結束約 ${hhmm(TV.end)}・${TV.st.length} 站・花費 ${money(c.t)}`}
 async function renderTrip(fit){stopPlay();renderDays();$('tvh').textContent=`第 ${S.cur+1} 天路線`;$('playnow').textContent='路線計算中…';$('strip').innerHTML='';$('tt').innerHTML='';
