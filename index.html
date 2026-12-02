@@ -697,7 +697,7 @@ function tqGet(a,b,m,arrive){const kind=legKind(a),date=tqDate(),k=[a.lat,a.lng,
   if(!TQ[k]){TQ[k]={st:'load'};tqFetch(a,b,date,m,arrive,kind).then(v=>{TQ[k]={st:'ok',v};render()}).catch(e=>{TQ[k]={st:'err',msg:String(e&&e.message||e)};render()})}return TQ[k]}
 const WK='日一二三四五六';
 function tqHTML(a,b,tL){TQT[a.id]=tL;
-  if(a.trg||a.auto){const st=day().stops,own=a.trg?a:st.find(x=>x.trg&&x.trg===a.grp);const n=st.filter(x=>x.grp===(a.trg||a.grp)).length;
+  if((a.trg||a.auto)&&a.tr&&a.tr.pick){const st=day().stops,own=a.trg?a:st.find(x=>x.trg&&x.trg===a.grp);const n=st.filter(x=>x.grp===(a.trg||a.grp)).length;
     return `<div class="full tqh"><b>已選的班次</b></div><div class="full"><div class="tq on" style="cursor:default"><b>${esc(trSum(a.tr)||'')}</b><span>這段屬於含 ${n} 次轉乘的班次，轉乘站已自動加入行程；步行已多留時間。</span></div>
       ${own?`<button class="chip" type="button" data-tqundo="${esc(own.id)}" style="margin-top:6px">取消這組班次（移除轉乘站）</button>`:''}</div>`}
 const sh=TQS[a.id]||0,arrive=!!b.at,base=(arrive?toMin(b.at):tL)+sh,R=tqGet(a,b,base,arrive);TQK[a.id]=R;const T=a.tr||{};
@@ -711,9 +711,9 @@ const sh=TQS[a.id]||0,arrive=!!b.at,base=(arrive?toMin(b.at):tL)+sh,R=tqGet(a,b,
    <span class="tqnav"><button class="chip" type="button" data-tqsh="-30">較早</button><button class="chip" type="button" data-tqsh="30">較晚</button>
    <label class="tqd">日期<input type="date" data-tqdate value="${tqDate()}"></label><span class="hint">（週${WK[wd]}班表）</span></span></div>
    <div class="full">${body}</div>`}
-const tqNone=(a,b,tL)=>{if(a.trg||a.auto||trSum(a.tr))return false;const R=tqGet(a,b,b.at?toMin(b.at):tL,!!b.at);return R.st==='ok'&&!R.v.length&&!trSum(a.tr)};
+const tqNone=(a,b,tL)=>{if(trSum(a.tr))return false;const R=tqGet(a,b,b.at?toMin(b.at):tL,!!b.at);return R.st==='ok'&&!R.v.length&&!trSum(a.tr)};
 function trHTML(a,b,tL){const T=a.tr||{},op=trOpen.has(a.id),sm=trSum(a.tr);
-  const R0=a.trg||a.auto?{st:'skip'}:tqGet(a,b,b.at?toMin(b.at):tL,!!b.at),none=R0.st==='ok'&&!R0.v.length&&!sm;
+  const R0=(a.trg||a.auto)&&a.tr&&a.tr.pick?{st:'skip'}:tqGet(a,b,b.at?toMin(b.at):tL,!!b.at),none=R0.st==='ok'&&!R0.v.length&&!sm;
   const g=`https://www.google.com/maps/dir/?api=1&origin=${a.lat},${a.lng}&destination=${b.lat},${b.lng}&travelmode=transit`;
   return `<button class="chip${none?' trnone':''}" data-tropen type="button" aria-expanded="${op}">${op?'收起交通資訊':none?'無交通資訊':'交通資訊'}${!op&&sm?`：${esc(sm)}`:''}</button>`+(op?`<div class="trbox">
    ${tqHTML(a,b,tL)}
@@ -883,7 +883,7 @@ async function render(fit){syncCarry();
   const paint=()=>{if(seq!==renderSeq)return;let t=toMin(d.start),tot=0,dist=0,pend=0,bad=0,lates=0;const rows=[];
     st.forEach((s,i)=>{const A=atStep(s,i,t),arr=A.arr;const dep=A.start+(+s.stay||0);t=dep;if(A.late)lates++;const c=CATS[s.cat||'sight'];
       rows.push(`<li class="stop${s.id===sel?' sel':''}" data-id="${s.id}"><span class="num" style="background:${c[1]}">${i+1}</span>
-        <input class="nm" data-f="name" value="${esc(s.name)}" aria-label="第 ${i+1} 站名稱">${!i&&s.carry&&S.cur>0?`<div class="carry">↳ 接續第 ${S.cur} 天最後一站</div>`:''}${s.auto?`<div class="carry">↳ 自動加入的轉乘站${s.tight?'・<b style="color:#c84a36">轉乘時間很趕</b>':''}</div>`:''}
+        <input class="nm" data-f="name" value="${esc(s.name)}" aria-label="第 ${i+1} 站名稱">${!i&&s.carry&&S.cur>0?`<div class="carry">↳ 接續第 ${S.cur} 天最後一站</div>`:''}${s.auto?`<div class="carry">↳ 自動加入的轉乘站${s.tight?'・<b style="color:#c84a36">轉乘時間很趕</b>':''} <button class="chip" type="button" data-unauto style="min-height:26px;padding:1px 8px;font-size:12px">轉為一般站點</button></div>`:''}
         <div class="times">${i?`抵達 <b>${hhmm(arr)}</b>・`:'出發 '}${A.wait>=1?`<span class="wait">等 ${dur(A.wait*60)}・${hhmm(A.start)} 開始</span>・`:''}${A.late?`<span class="late">比指定的 ${esc(s.at)} 晚 ${dur(A.late*60)}</span>・`:''}${(+s.stay||0)?`停留到 <b>${hhmm(dep)}</b>`:`<b>${hhmm(dep)}</b>`}</div>
         <div class="ctl"><span class="stay"><button class="ib" data-stay="-15" type="button" aria-label="停留少 15 分">−</button><input type="number" min="0" step="5" data-f="stay" value="${+s.stay||0}" aria-label="停留分鐘"><span>分</span><button class="ib" data-stay="15" type="button" aria-label="停留多 15 分">＋</button></span>
         ${!i?'':s.at?`<span class="at on">指定<input type="time" data-f="at" value="${esc(s.at)}" aria-label="指定開始時間"><button class="ib" data-atclr type="button" aria-label="取消指定時間">✕</button></span>`:`<button class="chip" data-atset type="button" aria-label="指定這一站的開始時間">指定時間</button>`}
@@ -952,13 +952,15 @@ stopsEl.addEventListener('click',e=>{const t=e.target;const leg=t.closest('.leg'
     if(tqb){tqPick(st,i,+tqb.dataset.tq);return}
     if(t.closest('.trbox'))return;if(t.closest('[data-tropen]')){const id=st[i].id;trOpen.has(id)?trOpen.delete(id):trOpen.add(id);render();return}
     if(t.dataset.mode){const nm=t.dataset.mode,cur=st[i];if(nm===(cur.mode||day().mode))return;
-      // 換交通方式：原本選的班次與自動加入的轉乘站一併移除
-      const own=cur.trg?cur:cur.auto?st.find(x=>x.trg&&x.trg===cur.grp):null;let n=0;
-      if(own){n=dropGroup(st,own);delete own.tr;own.mode=nm}else{delete cur.tr;cur.mode=nm}
-      if(PT(nm))trOpen.add((own||cur).id);save();render();if(n)toast(`已改成${MODES[nm].n}，移除 ${n} 個轉乘站`)}else if(t.hasAttribute('data-retry'))render();return}
+      // 第一段換交通方式：整組班次與轉乘站一併移除；從轉乘站出發的那段：只改這一段，轉乘站保留
+      let n=0;if(cur.trg){n=dropGroup(st,cur);delete cur.tr;cur.mode=nm}
+      else{delete cur.tr;if(cur.auto){delete cur.at;delete cur.tight}cur.mode=nm}
+      if(PT(nm))trOpen.add(cur.id);save();render();const msg=n?`已改成${MODES[nm].n}，移除 ${n} 個轉乘站`:cur.auto?`這段改成${MODES[nm].n}，轉乘站保留`:'';if(msg)toast(msg)}else if(t.hasAttribute('data-retry'))render();return}
   if(!li)return;const i=st.findIndex(s=>s.id===li.dataset.id);if(i<0)return;
   if(t.hasAttribute('data-atset')){const a=li.querySelector('.times b');const v=(a&&i?a.textContent:day().start).slice(0,5);const mm=Math.ceil(toMin(v)/15)*15;st[i].at=hhmm(mm).slice(0,5);save();render();setTimeout(()=>{const x=stopsEl.querySelector(`[data-id="${st[i].id}"] [data-f="at"]`);x&&x.focus()},50);return}
   if(t.hasAttribute('data-atclr')){delete st[i].at;save();render();return}
+  if(t.hasAttribute('data-unauto')){const x=st[i];const g=x.grp;delete x.auto;delete x.grp;delete x.tight;x.name=x.name.replace(/（轉乘）$/,'');x.cat='sight';
+    const own=st.find(y=>y.trg&&y.trg===g);if(own&&!st.some(y=>y.grp===g)){delete own.trg;if(own.tr)delete own.tr.pick}save();render();toast(`「${x.name}」已轉為一般站點，可設定停留時間`);return}
   if(t.dataset.stay){st[i].stay=Math.max(0,(+st[i].stay||0)+(+t.dataset.stay));save();render();return}
   if(t.dataset.mv){const j=i+(+t.dataset.mv);if(j<0||j>=st.length)return;[st[i],st[j]]=[st[j],st[i]];save();render();return}
   if(t.hasAttribute('data-del')){const [x]=st.splice(i,1);if(x.trg)dropGroup(st,x);save();render();toast(`已刪除：${x.name}`);return}
