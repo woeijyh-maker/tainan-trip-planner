@@ -8,7 +8,7 @@
 <link href="https://fonts.googleapis.com/css2?family=LXGW+WenKai+TC:wght@400;700&family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet">
 <style>
 :root{--land:#3a342d;--road:#55504a;--roadE:#2a2621;--hw:#6a5f4f;--hwE:#231f1b;--sec:#4a453f;--secE:#2d2924;--sea:#2b5674;--water:#2f6488;--coast:#5c5246;
- --ink:#f0e6d2;--halo:#2a2520;--rlab:#a69c8e;--paper:#2b2621;--card:#3a342ddd;--cardInk:#f0e6d2;--grain:.5;--county:#cbbfa8}
+ --ink:#f0e6d2;--halo:#3a342d;--rlab:#a69c8e;--paper:#2b2621;--card:#3a342ddd;--cardInk:#f0e6d2;--grain:.5;--county:#cbbfa8}
 body.light{--land:#f3e7c9;--road:#fffaf0;--roadE:#dccba3;--hw:#ffe2a0;--hwE:#c9a56a;--sec:#fbf3e2;--secE:#e3d4b2;--sea:#8fc3dc;--water:#8fc3dc;--coast:#c9b88a;
  --ink:#2b2722;--halo:#f3e7c9;--rlab:#8a7d6a;--paper:#efe2c2;--card:#fffdf6ee;--cardInk:#2b2722;--grain:.35;--county:#8a7a62}
 *{box-sizing:border-box}html,body{margin:0;height:100%;overflow:hidden;background:var(--sea);font-family:"Noto Sans TC",system-ui,sans-serif;color:var(--cardInk)}
@@ -91,7 +91,7 @@ $('land').setAttribute('d',OV.land);$('big').setAttribute('d',OV.big);$('hwE').s
 ['routeE','routeR','route'].forEach(i=>$(i).setAttribute('d',TN.route));
 // ---- 疊在上面、固定螢幕大小的文字與地標 ----
 const ov=$('ov'),items=[];
-const txt=(t,sz,fill,o={})=>{const e=mk('text',{'font-size':sz,'font-weight':o.w||700,fill,'text-anchor':'middle','dominant-baseline':'middle','paint-order':'stroke',stroke:o.halo||'var(--halo)','stroke-width':o.sw||4,'stroke-linejoin':'round'});e.textContent=t;if(o.rot)e.dataset.rot=o.rot;return e};
+const txt=(t,sz,fill,o={})=>{const e=mk('text',{'font-size':sz,'font-weight':o.w||700,'text-anchor':'middle','dominant-baseline':'middle','paint-order':'stroke','stroke-linejoin':'round',style:`fill:${fill};stroke:${o.halo||'var(--halo)'};stroke-width:${Math.min(2.6,(o.sw||4)*.6)}px`});e.textContent=t;if(o.rot)e.dataset.rot=o.rot;return e};
 const tbox=(n,sz,rot=0)=>{const w=n.length*sz*1.02+6,h=sz*1.3,a=Math.abs(rot)*Math.PI/180;return[-(w*Math.cos(a)+h*Math.sin(a))/2,-(w*Math.sin(a)+h*Math.cos(a))/2,(w*Math.cos(a)+h*Math.sin(a)),(w*Math.sin(a)+h*Math.cos(a))]};
 const add=(x,y,el,o)=>{ov.appendChild(el);const it=Object.assign({x,y,el,minK:0,maxK:1e9,box:null,pr:0,c:null},o);items.push(it);el.style.display='none';return it};
 OV.cn.forEach(([n,x,y])=>add(x,y,txt(n,18,'var(--county)',{sw:4.5}),{maxK:.006,box:tbox(n,18),pr:70}));
@@ -133,7 +133,10 @@ function loadFine(k){const c=CTY[k];if(!c||c.state!=='ok'||c.fine)return;c.fine=
    const put=(s,id)=>{const a=s?s.split(' ').map(Number):[];for(let i=0;i<a.length;i+=2)mk('use',{href:id,x:a[i]-25,y:a[i+1]-30,width:50,height:50},o.deco)};put(cl.tree,'#il-treeS');put(cl.house,'#il-house')}
   d.rl.forEach(([n,x,y,a,cl])=>add(x,y,txt(n,11.5,'var(--rlab)',{w:500,sw:3.5,rot:a}),{minK:cl<=3?.06:.14,box:tbox(n,11.5,a),pr:cl<=3?30:20,c:k}));
   c.fine='ok';reorder();showLoad(-1);commit()}).catch(()=>{c.fine=null;showLoad(-1)})}
-let nLoad=0;function showLoad(d){nLoad+=d;$('load').classList.toggle('on',nLoad>0)}
+function loadReal(k){const c=CTY[k];if(!c||c.state!=='ok'||c.real)return;c.real=1;showLoad(1);
+ fetch(BASE_URL+k+'_real.json').then(r=>r.json()).then(d=>{c.realP=mk('path',{d:d.real},$('realG'));showLoad(-1)}).catch(()=>{c.real=0;showLoad(-1)})}
+let nLoad=0,hintT=0;function showLoad(d){nLoad+=d;if(!hintT)$('load').textContent='載入地圖中…';$('load').classList.toggle('on',nLoad>0||!!hintT)}
+function hint(s){clearTimeout(hintT);$('load').textContent=s;$('load').classList.add('on');hintT=setTimeout(()=>{hintT=0;showLoad(0)},2500)}
 // ---- 視角 ----
 const wrap=$('wrap');let cx=0,cy=0,k=.001;const KMAX=.8,KMIN=()=>Math.min(innerWidth,innerHeight)/600000;
 const fitTW=()=>{const a=W2(119.95,25.35),b=W2(122.05,21.85),W=innerWidth,H=innerHeight-120;k=Math.min(W/(b[0]-a[0]),H/(b[1]-a[1]));cx=(a[0]+b[0])/2;cy=(a[1]+b[1])/2+40/k;draw()};
@@ -155,9 +158,9 @@ function commit(){const W=innerWidth,H=innerHeight;k=Math.max(KMIN(),Math.min(KM
  const v=[cx-W/2/k,cy-H/2/k,cx+W/2/k,cy+H/2/k],detail=k>=.006;
  const isIn=b=>b[0]<v[2]&&b[2]>v[0]&&b[1]<v[3]&&b[3]>v[1];
  if(detail)Object.entries(OV.counties).filter(([key,b])=>isIn(b)).sort((a,b)=>Math.hypot((a[1][0]+a[1][2])/2-cx,(a[1][1]+a[1][3])/2-cy)-Math.hypot((b[1][0]+b[1][2])/2-cx,(b[1][1]+b[1][3])/2-cy)).forEach(([key])=>loadCounty(key));
- const fine=k>=.03,deco=k>=.12;
+ const fine=k>=.03,deco=k>=.12,realOn=$('treal').getAttribute('aria-pressed')==='true';$('realG').style.display=realOn&&detail?'':'none';
  for(const [key,c] of Object.entries(CTY)){if(c.state!=='ok')continue;c.vis=detail&&isIn(OV.counties[key]);c.g.style.display=c.vis?'':'none';if(!c.vis)continue;
-  if(fine)loadFine(key);
+  if(fine)loadFine(key);if(realOn)loadReal(key);
   for(const o of Object.values(c.cells)){const on=isIn(o.b);if(on!==o.on){o.g.style.display=on?'':'none';o.on=on}if(on){o.anchor.style.display=fine?'':'none';o.deco.style.display=deco?'':'none'}}}
  const P=(x,y)=>[(x-cx)*k+W/2,(y-cy)*k+H/2],boxes=[];const hit=b=>{for(const c of boxes)if(b[0]<c[0]+c[2]&&b[0]+b[2]>c[0]&&b[1]<c[1]+c[3]&&b[1]+b[3]>c[1])return true;return false};
  for(const it of ORDER){let vis=k>=it.minK&&k<it.maxK&&(!it.c||CTY[it.c].vis);let x,y;
@@ -180,7 +183,7 @@ wrap.addEventListener('wheel',e=>{e.preventDefault();wheeling=true;zoomAt(e.clie
 function zoomAt(sx,sy,f){const W=innerWidth,H=innerHeight,wx=cx+(sx-W/2)/k,wy=cy+(sy-H/2)/k;const nk=Math.max(KMIN(),Math.min(KMAX,k*f));cx=wx-(sx-W/2)/nk;cy=wy-(sy-H/2)/nk;k=nk}
 $('zin').onclick=()=>{zoomAt(innerWidth/2,innerHeight/2,2);draw()};$('zout').onclick=()=>{zoomAt(innerWidth/2,innerHeight/2,.5);draw()};
 $('tfit').onclick=fitTW;$('ttn').onclick=goTN;
-$('treal').onclick=e=>{const on=e.currentTarget.getAttribute('aria-pressed')!=='true';e.currentTarget.setAttribute('aria-pressed',on);$('realG').style.display=on?'':'none';if(on)Object.keys(CTY).forEach(loadReal)};
+$('treal').onclick=e=>{const on=e.currentTarget.getAttribute('aria-pressed')!=='true';e.currentTarget.setAttribute('aria-pressed',on);if(on&&k<.006)hint('真實街道要拉近到縣市範圍才會顯示');commit()};
 $('ttheme').onclick=e=>{const on=document.body.classList.toggle('light');e.currentTarget.setAttribute('aria-pressed',on);e.currentTarget.textContent=on?'深色版':'淺色版'};
 // ---- 點一下：真實經緯度 ----
 let pop=null,mark=null,popW=null;
