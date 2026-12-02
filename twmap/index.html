@@ -105,13 +105,16 @@ TN.stops.forEach(([n,x,y],i)=>{const g=mk('g',{});mk('circle',{r:11,fill:'#c84a3
 let ORDER=[];const reorder=()=>{ORDER=[...items].sort((a,b)=>b.pr-a.pr)};reorder();
 // ---- 縣市細節：拉近才載入（分兩層：主要道路與水域先來，小路、點綴、路名放大後才載入）----
 const CTY={};const P2=s=>s?new Path2D(s):null,nums=s=>s?s.split(' ').map(Number):[];
-function loadCounty(k){if(CTY[k])return;const c=CTY[k]={state:'loading',cells:{}};showLoad(1);
- fetch(BASE_URL+k+'.json').then(r=>{if(!r.ok)throw 0;return r.json()}).then(d=>{
-  for(const cl of d.cells)c.cells[cl.b.join(',')]={b:cl.b,water:P2(cl.water),rivers:P2(cl.rivers),main:P2(cl.main)};
+// 中等遠近先載簡化版（_m），拉近到市區才載完整版
+function loadCounty(k){if(CTY[k])return;const c=CTY[k]={state:'loading',cells:{},mid:{}};showLoad(1);
+ fetch(BASE_URL+k+'_m.json').then(r=>{if(!r.ok)throw 0;return r.json()}).then(d=>{
+  for(const cl of d.cells)c.mid[cl.b.join(',')]={b:cl.b,water:P2(cl.water),rivers:P2(cl.rivers),main:P2(cl.main)};
   c.state='ok';
   d.dist.forEach(([n,x,y])=>add(x,y,txt(n,15,'#e0a080',{sw:4}),{minK:.012,maxK:.4,box:tbox(n,15),pr:55,c:k}));
   reorder();showLoad(-1);commit()}).catch(()=>{c.state='err';showLoad(-1)})}
-function loadFine(k){const c=CTY[k];if(!c||c.state!=='ok'||c.fine)return;c.fine='loading';showLoad(1);
+function loadFull(k){const c=CTY[k];if(!c||c.state!=='ok'||c.full)return;c.full='loading';showLoad(1);
+ fetch(BASE_URL+k+'.json').then(r=>r.json()).then(d=>{for(const cl of d.cells)c.cells[cl.b.join(',')]={b:cl.b,water:P2(cl.water),rivers:P2(cl.rivers),main:P2(cl.main)};c.full='ok';showLoad(-1);commit()}).catch(()=>{c.full=null;showLoad(-1)})}
+function loadFine(k){const c=CTY[k];if(!c||c.full!=='ok'||c.fine)return;c.fine='loading';showLoad(1);
  fetch(BASE_URL+k+'_b.json').then(r=>r.json()).then(d=>{
   for(const cl of d.cells){const o=c.cells[cl.b.join(',')];if(!o)continue;o.sec=P2(cl.sec);o.tree=nums(cl.tree);o.house=nums(cl.house)}
   d.rl.forEach(([n,x,y,a,cl])=>add(x,y,txt(n,11.5,'var(--rlab)',{w:500,sw:3.5,rot:a}),{minK:cl<=3?.06:.14,box:tbox(n,11.5,a),pr:cl<=3?30:20,c:k}));
@@ -144,8 +147,8 @@ function commit(){const W=innerWidth,H=innerHeight;k=Math.max(KMIN(),Math.min(KM
  const LP=far?PATH.land2:k<.025?PATH.land1:PATH.land;ctx.fillStyle=COL.land;ctx.fill(LP);ctx.strokeStyle=COL.coast;ctx.lineWidth=px(1.5);ctx.stroke(LP);
  ctx.fillStyle=COL.water;ctx.fill(PATH.big);
  const st=(p,c,w)=>{if(!p)return;ctx.strokeStyle=c;ctx.lineWidth=px(w);ctx.stroke(p)};
- for(const [key,c] of Object.entries(CTY)){c.vis=false;if(c.state!=='ok')continue;c.vis=detail&&isIn(OV.counties[key]);if(!c.vis)continue;if(fine)loadFine(key);if(realOn)loadReal(key)}
- const cells=detail?Object.values(CTY).filter(c=>c.vis).flatMap(c=>Object.values(c.cells).filter(o=>isIn(o.b))):[];
+ for(const [key,c] of Object.entries(CTY)){c.vis=false;if(c.state!=='ok')continue;c.vis=detail&&isIn(OV.counties[key]);if(!c.vis)continue;if(fine){loadFull(key);loadFine(key)}if(realOn)loadReal(key)}
+ const cells=detail?Object.values(CTY).filter(c=>c.vis).flatMap(c=>Object.values(fine&&c.full==='ok'?c.cells:c.mid).filter(o=>isIn(o.b))):[];
  ctx.fillStyle=COL.water;for(const o of cells)if(o.water)ctx.fill(o.water);
  for(const o of cells)st(o.rivers,COL.water,Math.max(1.2,45*k));
  if(fine){for(const o of cells)st(o.sec,COL.secE,2.6*f+2.2);for(const o of cells)st(o.sec,COL.sec,2.6*f)}
