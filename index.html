@@ -950,7 +950,11 @@ stopsEl.addEventListener('click',e=>{const t=e.target;const leg=t.closest('.leg'
     if(shb){TQS[st[i].id]=(TQS[st[i].id]||0)+(+shb.dataset.tqsh);render();return}
     if(tqb){tqPick(st,i,+tqb.dataset.tq);return}
     if(t.closest('.trbox'))return;if(t.closest('[data-tropen]')){const id=st[i].id;trOpen.has(id)?trOpen.delete(id):trOpen.add(id);render();return}
-    if(t.dataset.mode){st[i].mode=t.dataset.mode;if(PT(t.dataset.mode))trOpen.add(st[i].id);save();render()}else if(t.hasAttribute('data-retry'))render();return}
+    if(t.dataset.mode){const nm=t.dataset.mode,cur=st[i];if(nm===(cur.mode||day().mode))return;
+      // 換交通方式：原本選的班次與自動加入的轉乘站一併移除
+      const own=cur.trg?cur:cur.auto?st.find(x=>x.trg&&x.trg===cur.grp):null;let n=0;
+      if(own){n=dropGroup(st,own);delete own.tr;own.mode=nm}else{delete cur.tr;cur.mode=nm}
+      if(PT(nm))trOpen.add((own||cur).id);save();render();if(n)toast(`已改成${MODES[nm].n}，移除 ${n} 個轉乘站`)}else if(t.hasAttribute('data-retry'))render();return}
   if(!li)return;const i=st.findIndex(s=>s.id===li.dataset.id);if(i<0)return;
   if(t.hasAttribute('data-atset')){const a=li.querySelector('.times b');const v=(a&&i?a.textContent:day().start).slice(0,5);const mm=Math.ceil(toMin(v)/15)*15;st[i].at=hhmm(mm).slice(0,5);save();render();setTimeout(()=>{const x=stopsEl.querySelector(`[data-id="${st[i].id}"] [data-f="at"]`);x&&x.focus()},50);return}
   if(t.hasAttribute('data-atclr')){delete st[i].at;save();render();return}
