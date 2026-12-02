@@ -394,9 +394,14 @@ class Popup{constructor(o={}){this.close=o.closeOnClick!==false;this.el=document
   x.onmouseenter=()=>x.style.background='#0000000f';x.onmouseleave=()=>x.style.background='transparent';
   x.onclick=e=>{e.stopPropagation();this.remove()};this.el.appendChild(x);
   if(!this.el.style.paddingRight)this.el.style.paddingRight='34px';return this}
- addTo(m){if(m.pop)m.pop.remove();this.m=m;m.pop=this;m.ov.appendChild(this.el);this._pos();return this}
- remove(){if(this.m&&this.m.pop===this)this.m.pop=null;this.el.remove()}
- _pos(){const q=this.m.project(this.p);this.el.style.transform=`translate(${q.x.toFixed(1)}px,${q.y.toFixed(1)}px) translate(-50%,calc(-100% - 12px))`}}
+ addTo(m){if(m.pop)m.pop.remove();this.m=m;m.pop=this;this.el.style.maxWidth=Math.max(180,Math.min(300,m.el.clientWidth-16))+'px';m.ov.appendChild(this.el);this._pos();
+  // 內容變大小（例如地址查到了）時重新擺位置
+  if(window.ResizeObserver){this.ro=new ResizeObserver(()=>this._pos());this.ro.observe(this.el)}return this}
+ remove(){if(this.ro)this.ro.disconnect();if(this.m&&this.m.pop===this)this.m.pop=null;this.el.remove()}
+ // 位置：預設在點的上方；靠近地圖邊緣時往內移，上方空間不夠就改放到點的下方，整個方塊都留在地圖裡
+ _pos(){const q=this.m.project(this.p),W=this.m.el.clientWidth,H=this.m.el.clientHeight,w=this.el.offsetWidth,h=this.el.offsetHeight,g=8;
+  let x=q.x-w/2,y=q.y-h-12;if(y<g)y=q.y+16;if(y+h>H-g)y=Math.max(g,H-g-h);x=Math.max(g,Math.min(W-g-w,x));
+  this.el.style.transform=`translate(${x.toFixed(1)}px,${y.toFixed(1)}px)`}}
 return {Map,Marker,LngLatBounds,NavigationControl,Popup};
 })();
 
