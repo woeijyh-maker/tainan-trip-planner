@@ -650,6 +650,21 @@ function seaRoute(a,b,m){const R=6371000,r=x=>x*Math.PI/180,la1=r(+a.lat),la2=r(
   const k=m==='plane'?.12:.04,mx=(+a.lng+ +b.lng)/2,my=(+a.lat+ +b.lat)/2,px=-(+b.lat-+a.lat)*k,py=(+b.lng-+a.lng)*k,geo=[];
   for(let i=0;i<=40;i++){const t=i/40,u=1-t;geo.push([u*u*+a.lng+2*u*t*(mx+px)+t*t*+b.lng,u*u*+a.lat+2*u*t*(my+py)+t*t*+b.lat])}
   const sec=m==='plane'?d/139+2400:d/8.3+900;return{sec,m:d,geo,delay:0,est:true}}
+// ---------- 沒有路線資料時：沿台鐵／高鐵車站連線畫（預設山線，路線名有「海」才走海線） ----------
+const RAIL_PT={三義:[24.42,120.77],追分:[24.12,120.57],保安:[22.93,120.23],大武:[22.34,120.89],知本:[22.71,121.06],頭城:[24.86,121.82],蘇澳新:[24.60,121.85],南澳:[24.46,121.80],和平:[24.30,121.75],新城:[24.13,121.64],玉里:[23.33,121.31],池上:[23.13,121.22],關山:[23.04,121.16]};
+const RAIL_LINES=[
+  ['M','基隆,七堵,汐止,南港,松山,臺北,萬華,板橋,樹林,鶯歌,桃園,中壢,楊梅,湖口,竹北,新竹,竹南,苗栗,三義,后里,豐原,臺中,新烏日,彰化,員林,田中,二水,斗六,斗南,嘉義,新營,隆田,善化,新市,永康,臺南,保安,岡山,新左營,高雄,鳳山,屏東,潮州,枋寮,大武,知本,臺東'],
+  ['S','竹南,通霄,大甲,清水,沙鹿,追分,彰化'],
+  ['E','七堵,瑞芳,頭城,宜蘭,羅東,蘇澳新,南澳,和平,新城,花蓮,玉里,池上,關山,臺東'],
+  ['H','南港,臺北,板橋,桃園高鐵,新竹高鐵,苗栗高鐵,臺中高鐵,彰化高鐵,雲林高鐵,嘉義高鐵,臺南高鐵,左營高鐵']];
+const HSR_NAMES=['南港','臺北','板橋','桃園高鐵','新竹高鐵','苗栗高鐵','臺中高鐵','彰化高鐵','雲林高鐵','嘉義高鐵','臺南高鐵','左營高鐵'];
+function railNodes(){if(railNodes.c)return railNodes.c;const P={};TRA_ST.forEach(([n,a,b])=>P[n]=[a,b]);Object.assign(P,RAIL_PT);HSR_ST.forEach((c,i)=>{if(i>2)P[HSR_NAMES[i]]=c});return railNodes.c=P}
+function railPath(a,b,hsr,sea){const P=railNodes(),E={};
+  RAIL_LINES.forEach(([t,l])=>{if((t==='H')!==!!hsr)return;const w=t==='S'?(sea?.8:1.6):t==='M'&&sea?1.25:1;const L=l.split(',');for(let i=1;i<L.length;i++){const u=L[i-1],v=L[i];if(!P[u]||!P[v])continue;const d=gdist({lat:P[u][0],lng:P[u][1]},{lat:P[v][0],lng:P[v][1]})*w;(E[u]=E[u]||[]).push([v,d]);(E[v]=E[v]||[]).push([u,d])}});
+  const near=p=>{let best=null,bd=1e12;for(const n in E){const d=gdist(p,{lat:P[n][0],lng:P[n][1]});if(d<bd){bd=d;best=n}}return bd<30000?best:null};
+  const s=near(a),t=near(b);if(!s||!t||s===t)return null;
+  const dist={[s]:0},prev={},Q=new Set(Object.keys(E));while(Q.size){let u=null;for(const n of Q)if(dist[n]!=null&&(u==null||dist[n]<dist[u]))u=n;if(u==null||u===t)break;Q.delete(u);for(const [v,w] of E[u]){const nd=dist[u]+w;if(dist[v]==null||nd<dist[v]){dist[v]=nd;prev[v]=u}}}
+  if(dist[t]==null)return null;const path=[];for(let n=t;n;n=prev[n])path.unshift(n);return path.map(n=>[P[n][1],P[n][0]])}
 // 班次附的實際路線（鐵路、公車路線）優先；火車／高鐵／捷運沒有路線資料時畫直線弧，不沿道路畫
 function decPoly(str,prec){const f=10**prec,out=[];let i=0,lat=0,lng=0;while(i<str.length){let r=0,sh=0,b;do{b=str.charCodeAt(i++)-63;r|=(b&31)<<sh;sh+=5}while(b>=32);lat+=r&1?~(r>>1):r>>1;r=0;sh=0;do{b=str.charCodeAt(i++)-63;r|=(b&31)<<sh;sh+=5}while(b>=32);lng+=r&1?~(r>>1):r>>1;out.push([lng/f,lat/f])}return out}
 // 解出班次路線；精度不確定時，挑起點最接近上車站的那種
@@ -661,6 +676,7 @@ async function route(a,b,m){if(MODES[m]&&MODES[m].sea)return seaRoute(a,b,m);
   const rail=m==='train'||m==='hsr'||m==='metro';
   if(PT(m)&&a.tr&&Array.isArray(a.tr.geo)&&a.tr.geo.length>1){const g=[[+a.lng,+a.lat],...a.tr.geo,[+b.lng,+b.lat]];const d=geoLen(g);
     return{sec:(+a.tr.min||d/(rail?15:8)/60)*60,m:d,geo:g,delay:0}}
+  if(m==='train'||m==='hsr'){const p=railPath(a,b,m==='hsr',/海/.test((a.tr&&a.tr.line)||''));if(p){const g=[[+a.lng,+a.lat],...p,[+b.lng,+b.lat]],d=geoLen(g);const sec=m==='train'?d/15+900:d/55+1500;return{sec,m:d,geo:g,delay:0,est:true}}}
   if(rail){const S=seaRoute(a,b,'ferry'),d=S.m*1.15;const sec=m==='metro'?(d<500?d/1.25:d/8.5+600):m==='train'?(d<1000?d/1.25:d/15+900):(d<1000?d/1.25:d/55+1500);return{sec,m:d,geo:S.geo,delay:0,est:true}}const B=await carRoute(a,b);const d=B.m;let sec;
   if(m==='walk')sec=d/1.25;else if(m==='bike')sec=d/3.9;else if(m==='bus')sec=d<500?d/1.25:B.sec*1.5+480;else if(m==='metro')sec=d<500?d/1.25:d/8.5+600;else if(m==='train')sec=d<1000?d/1.25:d/15+900;else if(m==='hsr')sec=d<1000?d/1.25:d/55+1500;else if(m==='scooter')sec=B.sec*.95;else sec=B.sec;
   return{sec,m:d,geo:B.geo,delay:m==='car'||m==='scooter'?B.delay:0}}
