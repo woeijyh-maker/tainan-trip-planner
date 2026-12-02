@@ -91,7 +91,8 @@ $('land').setAttribute('d',OV.land);$('big').setAttribute('d',OV.big);$('hwE').s
 ['routeE','routeR','route'].forEach(i=>$(i).setAttribute('d',TN.route));
 // ---- 疊在上面、固定螢幕大小的文字與地標 ----
 const ov=$('ov'),items=[];
-const txt=(t,sz,fill,o={})=>{const e=mk('text',{'font-size':sz,'font-weight':o.w||700,'text-anchor':'middle','dominant-baseline':'middle','paint-order':'stroke','stroke-linejoin':'round',style:`fill:${fill};stroke:${o.halo||'var(--halo)'};stroke-width:${Math.min(2.6,(o.sw||4)*.6)}px`});e.textContent=t;if(o.rot)e.dataset.rot=o.rot;return e};
+const txt0=(t,sz,fill,o={})=>{const e=mk('text',{'font-size':sz,'font-weight':o.w||700,'text-anchor':'middle','dominant-baseline':'middle','paint-order':'stroke','stroke-linejoin':'round',style:`fill:${fill}`});e.textContent=t;if(o.rot)e.dataset.rot=o.rot;return e};
+const txt=(t,sz,fill,o={})=>{const g=mk('g',{});if(o.rot)g.dataset.rot=o.rot;for(const [dx,dy] of [[-1,0],[1,0],[0,-1],[0,1]]){const s=txt0(t,sz,'var(--halo)',Object.assign({},o,{rot:0}));s.setAttribute('x',dx);s.setAttribute('y',dy);g.appendChild(s)}g.appendChild(txt0(t,sz,fill,Object.assign({},o,{rot:0})));return g};
 const tbox=(n,sz,rot=0)=>{const w=n.length*sz*1.02+6,h=sz*1.3,a=Math.abs(rot)*Math.PI/180;return[-(w*Math.cos(a)+h*Math.sin(a))/2,-(w*Math.sin(a)+h*Math.cos(a))/2,(w*Math.cos(a)+h*Math.sin(a)),(w*Math.sin(a)+h*Math.cos(a))]};
 const add=(x,y,el,o)=>{ov.appendChild(el);const it=Object.assign({x,y,el,minK:0,maxK:1e9,box:null,pr:0,c:null},o);items.push(it);el.style.display='none';return it};
 OV.cn.forEach(([n,x,y])=>add(x,y,txt(n,18,'var(--county)',{sw:4.5}),{maxK:.006,box:tbox(n,18),pr:70}));
@@ -107,7 +108,7 @@ const LM=[['臺北101',121.56488,25.03368,'il-101'],['中正紀念堂',121.52113
  ['安平古堡',120.1606,23.0016,'il-gubao'],['安平樹屋',120.15981,23.00386,'il-tree'],['臺南車站',120.2129,22.9971,'il-station'],['大天后宮',120.20156,22.99653,'il-wu'],['神農街',120.19593,22.99774,'il-market'],
  ['億載金城',120.15902,22.98753,'il-fort'],['林默娘公園',120.15741,22.99351,'il-park'],['漁光島',120.15228,22.98275,'il-tree'],['四草綠色隧道',120.13484,23.02475,'il-mangrove'],['鹿耳門天后宮',120.1236,23.0389,'il-wu'],
  ['成功大學',120.21679,22.99663,'il-uni'],['臺南市美術館',120.2014,22.9904,'il-museum'],['花園夜市',120.19949,23.0104,'il-market'],['臺南公園',120.2115,23.0031,'il-park'],['奇美博物館',120.2262,22.9348,'il-museum']];
-LM.forEach(([n,lng,lat,s],i)=>{const [x,y]=W2(lng,lat),g=mk('g',{});mk('use',{href:'#'+s,x:-22,y:-34,width:44,height:44},g);g.appendChild(txt(n,13.5,'var(--ink)',{})).setAttribute('y',22);
+LM.forEach(([n,lng,lat,s],i)=>{const [x,y]=W2(lng,lat),g=mk('g',{});mk('use',{href:'#'+s,x:-22,y:-34,width:44,height:44},g);g.appendChild(txt(n,13.5,'var(--ink)',{})).setAttribute('transform','translate(0,22)');
  const hw=Math.max(20,n.length*7+2);add(x,y,g,{box:[-hw,-30,hw*2,58],pr:i<26?90-i*.01:(i<34?89-i*.01:84-i*.01),minK:i<26?0:.004})});
 TN.stops.forEach(([n,x,y],i)=>{const g=mk('g',{});mk('circle',{r:11,fill:'#c84a36',stroke:'#fff','stroke-width':2.5},g);const t=mk('text',{'text-anchor':'middle','dominant-baseline':'central','font-size':12,'font-weight':700,fill:'#fff','font-family':'Noto Sans TC'},g);t.textContent=i+1;g.dataset.dx=16;g.dataset.dy=-16;add(x,y,g,{minK:.02,pr:100})});
 let ORDER=[];const reorder=()=>{ORDER=[...items].sort((a,b)=>b.pr-a.pr)};reorder();
