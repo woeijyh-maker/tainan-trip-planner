@@ -647,7 +647,9 @@ async function route(a,b,m){if(MODES[m]&&MODES[m].sea)return seaRoute(a,b,m);con
 const toMin=t=>{const [h,m]=String(t||'09:00').split(':').map(Number);return (h||0)*60+(m||0)};
 const hhmm=m=>{m=Math.round(m);const d=Math.floor(m/1440);m=((m%1440)+1440)%1440;return `${String(Math.floor(m/60)).padStart(2,'0')}:${String(m%60).padStart(2,'0')}${d>0?`（+${d}天）`:''}`};
 // 公車交通資訊：發車時間（要等）、自填車程（取代估計）
-const PT=m=>m==='bus'||m==='metro';
+const PT=m=>m==='bus'||m==='metro'||m==='ferry'||m==='plane';
+const KIND={ferry:'FERRY',plane:'AIRPLANE'};const legKind=a=>KIND[a.mode||day().mode]||'';
+const gdist=(a,b)=>{const r=x=>x*Math.PI/180,la1=r(+a.lat),la2=r(+b.lat);return 2*6371000*Math.asin(Math.sqrt(Math.sin((la2-la1)/2)**2+Math.cos(la1)*Math.cos(la2)*Math.sin(r(+b.lng-+a.lng)/2)**2))};
 const trStep=(s,m,t,sec)=>{const T=(PT(m)&&s.tr)||{};let w=0,miss=0;if(T.dep){let x=toMin(T.dep);while(x+720<t)x+=1440;if(x>=t)w=x-t;else miss=Math.round(t-x)}
   const sec2=+T.min>0?T.min*60:sec;return{t:t+w+sec2/60,wait:w,miss,sec:sec2,own:+T.min>0}};
 const trSum=T=>T?[T.line,T.from&&T.from+' 上車',T.dep&&T.dep+' 發車'].filter(Boolean).join('・'):'';
@@ -659,24 +661,25 @@ const ymd=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${Str
 function tqDate(){let v=S.tqDate;const today=ymd(new Date());if(!v||v<today){v=today;S.tqDate=v}return v}
 const isoT=(date,m)=>{const d=new Date(`${date}T00:00:00+08:00`);return new Date(d.getTime()+m*60000).toISOString()};
 const twMin=iso=>{const d=new Date(iso);const base=new Date(`${tqDate()}T00:00:00+08:00`);return Math.round((d-base)/60000)};
-async function tqFetch(a,b,date,m,arrive){const q=`fromPlace=${a.lat},${a.lng}&toPlace=${b.lat},${b.lng}&time=${encodeURIComponent(isoT(date,m))}&arriveBy=${arrive}&numItineraries=6&searchWindow=5400`;
+async function tqFetch(a,b,date,m,arrive,kind){const q=`fromPlace=${a.lat},${a.lng}&toPlace=${b.lat},${b.lng}&time=${encodeURIComponent(isoT(date,m))}&arriveBy=${arrive}&numItineraries=6&searchWindow=${kind?43200:5400}${kind?`&transitModes=${kind}`:''}`;
   let last;for(const v of ['v5','v4','v1']){try{const r=await fetch(`https://api.transitous.org/api/${v}/plan?${q}`);if(!r.ok){last=new Error('HTTP '+r.status);continue}
-    const j=await r.json();const its=(j.itineraries||[]).filter(x=>(x.legs||[]).some(l=>l.mode&&l.mode!=='WALK'));
+    const j=await r.json();const its=(j.itineraries||[]).filter(x=>(x.legs||[]).some(l=>l.mode&&l.mode!=='WALK'&&(!kind||l.mode===kind||(kind==='AIRPLANE'&&/AIR/.test(l.mode)))));
     return its.map(x=>{const T=x.legs.filter(l=>l.mode!=='WALK');const walk=x.legs.filter(l=>l.mode==='WALK').reduce((s,l)=>s+(+l.duration||0),0);
       return{mrt:T.some(l=>/SUBWAY|METRO|TRAM/.test(l.mode)),s:twMin(x.startTime),e:twMin(x.endTime),walk:Math.round(walk/60),tf:+x.transfers||Math.max(0,T.length-1),
         lines:T.map(l=>`${TMODE[l.mode]||'車'} ${l.routeShortName||l.routeLongName||l.headsign||''}`.trim()),from:(T[0].from&&T[0].from.name)||'',board:twMin(T[0].startTime)}})}
     catch(e){last=e}}throw last||new Error('查不到')}
-function tqGet(a,b,m,arrive){const date=tqDate(),k=[a.lat,a.lng,b.lat,b.lng,date,Math.round(m),arrive].join('|');
-  if(!TQ[k]){TQ[k]={st:'load'};tqFetch(a,b,date,m,arrive).then(v=>{TQ[k]={st:'ok',v};render()}).catch(e=>{TQ[k]={st:'err',msg:String(e&&e.message||e)};render()})}return TQ[k]}
+function tqGet(a,b,m,arrive){const kind=legKind(a),date=tqDate(),k=[a.lat,a.lng,b.lat,b.lng,date,Math.round(m),arrive,kind].join('|');
+  if(!TQ[k]&&kind==='AIRPLANE'&&gdist(a,b)<40000)TQ[k]={st:'ok',v:[]};// 太近不可能搭飛機
+  if(!TQ[k]){TQ[k]={st:'load'};tqFetch(a,b,date,m,arrive,kind).then(v=>{TQ[k]={st:'ok',v};render()}).catch(e=>{TQ[k]={st:'err',msg:String(e&&e.message||e)};render()})}return TQ[k]}
 const WK='日一二三四五六';
 function tqHTML(a,b,tL){const sh=TQS[a.id]||0,arrive=!!b.at,base=(arrive?toMin(b.at):tL)+sh,R=tqGet(a,b,base,arrive);TQK[a.id]=R;const T=a.tr||{};
   const wd=new Date(`${tqDate()}T12:00:00+08:00`).getUTCDay();
   let body;if(R.st==='load')body='<div class="hint">查詢班次中…</div>';
   else if(R.st==='err')body=`<div class="hint">目前連不到班次資料（${esc(R.msg)}），請改用下方 Google 地圖連結查詢。</div>`;
-  else if(!R.v.length)body=`<div class="tqnone"><b>無交通資訊</b><span>${sh?'這個時段':'這兩站之間'}找不到可搭的大眾運輸${sh?'':'班次'}，可改步行、開車，或試試「較早／較晚」、換日期。</span></div>`;
+  else if(!R.v.length)body=`<div class="tqnone"><b>無交通資訊</b><span>${sh?'這個時段':'這兩站之間'}找不到可搭的${{FERRY:'船班',AIRPLANE:'航班'}[legKind(a)]||'大眾運輸班次'}，可改用其他交通方式，或試試「較早／較晚」、換日期。</span></div>`;
   else body='<div class="tqlist">'+R.v.map((x,j)=>[x,j]).sort((p,q)=>(a.mode||day().mode)==='metro'?(q[0].mrt-p[0].mrt):0).map(([x,j])=>{const on=T.pick===`${x.s}|${x.e}|${x.lines.join('/')}`;const late=!arrive&&x.s<tL-1;
     return `<button type="button" class="tq${on?' on':''}" data-tq="${j}" aria-pressed="${on}"><b>${hhmm(x.s)} → ${hhmm(x.e)}</b><span>${dur((x.e-x.s)*60)}${x.tf?`・轉乘 ${x.tf} 次`:''}${x.walk?`・步行 ${x.walk} 分`:''}${late?'・<i>比預計早出發</i>':''}</span><span class="ln">${esc(x.lines.join(' → '))}${x.from?`・${esc(x.from)} 上車 ${hhmm(x.board)}`:''}</span></button>`}).join('')+'</div>';
-  return `<div class="full tqh"><b>${arrive?`${esc(b.at)} 前抵達的班次`:`${hhmm(base)} 前後出發的班次`}</b>
+  return `<div class="full tqh"><b>${arrive?`${esc(b.at)} 前抵達的${{FERRY:'船班',AIRPLANE:'航班'}[legKind(a)]||'班次'}`:`${hhmm(base)} 前後出發的${{FERRY:'船班',AIRPLANE:'航班'}[legKind(a)]||'班次'}`}</b>
    <span class="tqnav"><button class="chip" type="button" data-tqsh="-30">較早</button><button class="chip" type="button" data-tqsh="30">較晚</button>
    <label class="tqd">日期<input type="date" data-tqdate value="${tqDate()}"></label><span class="hint">（週${WK[wd]}班表）</span></span></div>
    <div class="full">${body}</div>`}
