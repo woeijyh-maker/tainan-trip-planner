@@ -74,7 +74,7 @@ ol.stops{list-style:none;margin:0;padding:0}
 .stop .nm:focus{outline:2px dashed var(--stamp)}
 .times{font-size:13px;color:var(--mute);font-variant-numeric:tabular-nums;white-space:nowrap}
 .times b{color:var(--ink)}
-.ctl{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:6px}.ctl .mvs{display:flex;gap:inherit;margin-left:auto}
+.ctl{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:6px}.ctl .mvs{display:flex;gap:inherit;margin-left:auto}ol.stops .stop{padding-right:48px}.stop .ud{position:absolute;right:8px;top:8px;bottom:8px;display:flex;flex-direction:column;justify-content:space-between;gap:4px}
 .ctl select,.ctl input{font:14px "Noto Sans TC";border:1.5px solid #d9c7a0;border-radius:9px;background:#fff;min-height:36px;padding:3px 6px}
 .stay{display:flex;align-items:center;gap:4px}
 .stay input{width:64px;text-align:right;font-variant-numeric:tabular-nums}
@@ -999,7 +999,7 @@ async function render(fit){syncCarry();
         <div class="ctl"><span class="stay"><button class="ib" data-stay="-15" type="button" aria-label="停留少 15 分">−</button><input type="number" min="0" step="5" data-f="stay" value="${+s.stay||0}" aria-label="停留分鐘"><span>分</span><button class="ib" data-stay="15" type="button" aria-label="停留多 15 分">＋</button></span>
         ${!i?'':s.at?`<span class="at on">指定<input type="time" data-f="at" value="${esc(s.at)}" aria-label="指定開始時間"><button class="ib" data-atclr type="button" aria-label="取消指定時間">✕</button></span>`:`<button class="chip" data-atset type="button" aria-label="指定這一站的開始時間">指定時間</button>`}
         <select data-f="cat" aria-label="類型">${Object.entries(CATS).map(([k,v])=>`<option value="${k}"${(s.cat||'sight')===k?' selected':''}>${v[0]}</option>`).join('')}</select>
-        <span class="mvs"><button class="ib del" data-del type="button" aria-label="刪除">✕</button><button class="ib" data-mv="-1" type="button" aria-label="往前移"${i?'':' disabled'}>↑</button><button class="ib" data-mv="1" type="button" aria-label="往後移"${i<st.length-1?'':' disabled'}>↓</button></span></div></li>`);
+        <span class="mvs"><button class="ib del" data-del type="button" aria-label="刪除">✕</button></span><span class="ud"><button class="ib" data-mv="-1" type="button" aria-label="往前移"${i?'':' disabled'}>↑</button><button class="ib" data-mv="1" type="button" aria-label="往後移"${i<st.length-1?'':' disabled'}>↓</button></span></div></li>`);
       if(i<st.length-1){const L=legs[i],tL=t;let info;
         if(L.r){const q=trStep(s,L.m,t,L.r.sec);t=q.t;tot+=q.sec;dist+=L.r.m;info=`${q.wait>=1?`<span class="wait">候車 ${dur(q.wait*60)}</span>`:''}${q.miss?`<span class="miss">趕不上 ${esc(s.tr.dep)} 這班（晚 ${dur(q.miss*60)}）</span>`:''}${PT(L.m)&&tqNone(s,st[i+1],tL)?`<span class="miss">無交通資訊</span><span>（暫估 ${dur(q.sec)}）</span>`:`<span class="r">${PT(L.m)&&!q.own?'約 ':''}${dur(q.sec)}</span>`}<span>${km(L.r.m)}</span>`}
         else if(L.err){bad++;info=`<span class="err">算不出路線（${esc(L.err)}）。如果要跨海，請改選「搭船」或「飛機」。</span><button class="chip" data-retry type="button">重試</button>`}
