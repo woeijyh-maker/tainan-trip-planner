@@ -1162,6 +1162,9 @@ function cam(b){if(!b)return;play.cam=b;if(!play.focus&&mapOK)map.fitBounds(b,{p
 function along(G,k){if(!G._L){let t=0;G._L=[0];for(let i=1;i<G.length;i++){const dx=(G[i][0]-G[i-1][0])*Math.cos(G[i][1]*Math.PI/180),dy=G[i][1]-G[i-1][1];t+=Math.hypot(dx,dy);G._L.push(t)}}
   const L=G._L,T=L[L.length-1]||1,d=k*T;let i=1;while(i<L.length-1&&L[i]<d)i++;const s=L[i]-L[i-1]||1,u=Math.min(1,Math.max(0,(d-L[i-1])/s));
   return{p:[G[i-1][0]+(G[i][0]-G[i-1][0])*u,G[i-1][1]+(G[i][1]-G[i-1][1])*u],a:G[i-1],b:G[i]}}
+// 播放時讓交通工具保持在地圖可見範圍的中央（手機扣掉下方行程面板）
+function follow(p){const el=document.getElementById('map'),H=el.clientHeight,r=el.getBoundingClientRect(),sd=innerWidth<=820&&document.querySelector('.side');let vis=H;if(sd){const t=sd.getBoundingClientRect().top-r.top;if(t>120&&t<H)vis=t}
+  const P=map.project(p),c=map.unproject(P.x,P.y+(H/2-(vis/2+14))),o=map.getCenter(),f=reduce?1:.2;map.easeTo({center:[o.lng+(c.lng-o.lng)*f,o.lat+(c.lat-o.lat)*f],duration:0})}
 function screenAng(a,b){if(!mapOK)return 0;const p=map.project(a),q=map.project(b);return Math.atan2(q.y-p.y,q.x-p.x)*180/Math.PI}
 async function playDay(){
   if(play.on||!TV)return;const {st,legs,arr,dep}=TV,P=stripPos(st.length);const i0=selStart&&selStart<st.length-1?selStart:0;selStart=null;
@@ -1172,8 +1175,9 @@ async function playDay(){
   for(let i=i0;ok&&i<legs.length;i++){const L=legs[i],G=L.geo,a=P[i],b=P[i+1];
     cam(legBounds(G));document.querySelectorAll('#strip .sleg').forEach(g=>g.classList.toggle('on',+g.dataset.leg===i));
     setNow(`<b>${hhmm(dep[i])}</b>　${MODES[L.mode].n}前往 ${esc(st[i+1].name)}（約 ${dur(L.sec)}・${km(L.m)}）`);
+    if(!reduce){ok=await psleep(650);if(!ok)break}
     const T=reduce?1:Math.max(1600,Math.min(7000,L.sec*7));const sa=Math.atan2(b.y-a.y,b.x-a.x)*180/Math.PI;
-    ok=await frames(T,(k,el)=>{if(play.focus)return;const q=along(G,k);moverAt(q.p,L.mode,screenAng(q.a,q.b),el/90,k<1&&!play.paused);
+    ok=await frames(T,(k,el)=>{if(play.focus)return;const q=along(G,k);if(mapOK&&!play.paused)follow(q.p);moverAt(q.p,L.mode,screenAng(q.a,q.b),el/90,k<1&&!play.paused);
       stripMe(a.x+(b.x-a.x)*k,a.y+(b.y-a.y)*k,L.mode,sa,el/90,k<1&&!play.paused)});
     if(!ok)break;
     moverAt([st[i+1].lng,st[i+1].lat],'walk',0,0,false,lab(i+1));stripMe(b.x,b.y,'walk',0,0,false,lab(i+1));
