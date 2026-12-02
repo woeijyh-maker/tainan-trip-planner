@@ -653,8 +653,21 @@ const MRT_AREAS=[[24.93,121.18,25.20,121.67],[24.08,120.57,24.23,120.73],[22.55,
 const inMrt=p=>MRT_AREAS.some(([s,w,n,e])=>+p.lat>=s&&+p.lat<=n&&+p.lng>=w&&+p.lng<=e);
 const mrtOK=(a,b)=>inMrt(a)&&inMrt(b);
 const PT=m=>m==='bus'||m==='metro'||m==='train'||m==='ferry'||m==='plane';
-const KIND={ferry:'FERRY',plane:'AIRPLANE',train:'RAIL'};
-const kindOK=(k,m)=>k==='AIRPLANE'?/AIR/.test(m):k==='RAIL'?/RAIL|LONG_DISTANCE/.test(m):m===k;const legKind=a=>KIND[a.mode||day().mode]||'';
+const KIND={metro:'METRO',ferry:'FERRY',plane:'AIRPLANE',train:'RAIL'};
+const KQ={METRO:'SUBWAY,TRAM',RAIL:'RAIL',FERRY:'FERRY',AIRPLANE:'AIRPLANE'};// 查詢參數
+const kindOK=(k,m)=>k==='AIRPLANE'?/AIR/.test(m):k==='RAIL'?/RAIL|LONG_DISTANCE/.test(m):k==='METRO'?/SUBWAY|METRO|TRAM|MONORAIL/.test(m):m===k;
+// 機場、客運碼頭（台灣全部；日本主要機場）。搭飛機／船的兩端都要在這些地點附近
+const AIRPORTS=[[25.077,121.233],[25.069,121.552],[24.265,120.621],[22.577,120.350],[22.950,120.206],[23.462,120.393],[24.023,121.617],[22.755,121.102],[23.569,119.628],[24.428,118.359],[26.159,119.958],[26.224,120.003],[22.673,121.466],[22.027,121.535],[23.213,119.418],[23.369,119.503],
+  [33.585,130.451],[33.846,131.035],[35.549,139.780],[35.772,140.393],[34.434,135.244],[34.785,135.438],[34.858,136.805],[42.775,141.692],[26.196,127.646],[31.877,131.449],[31.803,130.719],[32.837,130.855],[32.917,129.914],[33.479,131.737],[33.150,130.302],[38.140,140.917],[34.436,132.919],[34.632,135.224]];
+const PORTS=[[25.13,121.74],[25.17,121.44],[25.16,121.41],[24.26,120.51],[23.37,120.14],[23.00,120.16],[22.61,120.27],[22.46,120.44],[22.35,120.37],[23.57,119.57],[23.21,119.43],[23.37,119.50],[23.73,119.60],[24.41,118.29],[24.43,118.25],[26.16,119.94],[26.22,119.99],[26.37,120.49],[25.97,119.94],[22.79,121.19],[22.66,121.47],[22.06,121.51],[24.59,121.87],[23.98,121.62],[24.87,121.84]];
+const inTW=p=>+p.lat>21.8&&+p.lat<26.5&&+p.lng>118&&+p.lng<122.2,inJP=p=>+p.lat>24&&+p.lat<46&&+p.lng>122.9&&+p.lng<146;
+const nearest=(p,L)=>L.reduce((m,[la,lo],i)=>{const d=gdist(p,{lat:la,lng:lo});return d<m.d?{d,i}:m},{d:1e12,i:-1});
+// 不用連網就能判斷「不可能」的情況
+function noWay(a,b,kind){if(kind==='METRO')return !mrtOK(a,b);
+  if(kind==='AIRPLANE'){if(gdist(a,b)<40000)return true;if(!((inTW(a)||inJP(a))&&(inTW(b)||inJP(b))))return false;const A=nearest(a,AIRPORTS),B=nearest(b,AIRPORTS);return A.d>35000||B.d>35000||A.i===B.i}
+  if(kind==='FERRY'){if(!(inTW(a)&&inTW(b)))return false;const A=nearest(a,PORTS),B=nearest(b,PORTS);return A.d>15000||B.d>15000||A.i===B.i}
+  return false}
+const WALKMAX={METRO:25,RAIL:30,FERRY:30,AIRPLANE:40};const legKind=a=>KIND[a.mode||day().mode]||'';
 const gdist=(a,b)=>{const r=x=>x*Math.PI/180,la1=r(+a.lat),la2=r(+b.lat);return 2*6371000*Math.asin(Math.sqrt(Math.sin((la2-la1)/2)**2+Math.cos(la1)*Math.cos(la2)*Math.sin(r(+b.lng-+a.lng)/2)**2))};
 const trStep=(s,m,t,sec)=>{const T=(PT(m)&&s.tr)||{};let w=0,miss=0;if(T.dep){let x=toMin(T.dep);while(x+720<t)x+=1440;if(x>=t)w=x-t;else miss=Math.round(t-x)}
   const sec2=+T.min>0?T.min*60:sec;return{t:t+w+sec2/60,wait:w,miss,sec:sec2,own:+T.min>0}};
@@ -667,9 +680,11 @@ const ymd=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${Str
 function tqDate(){let v=S.tqDate;const today=ymd(new Date());if(!v||v<today){v=today;S.tqDate=v}return v}
 const isoT=(date,m)=>{const d=new Date(`${date}T00:00:00+08:00`);return new Date(d.getTime()+m*60000).toISOString()};
 const twMin=iso=>{const d=new Date(iso);const base=new Date(`${tqDate()}T00:00:00+08:00`);return Math.round((d-base)/60000)};
-async function tqFetch(a,b,date,m,arrive,kind){const q=`fromPlace=${a.lat},${a.lng}&toPlace=${b.lat},${b.lng}&time=${encodeURIComponent(isoT(date,m))}&arriveBy=${arrive}&numItineraries=6&searchWindow=${kind==='RAIL'?10800:kind?43200:5400}${kind?`&transitModes=${kind}`:''}`;
+async function tqFetch(a,b,date,m,arrive,kind){const q=`fromPlace=${a.lat},${a.lng}&toPlace=${b.lat},${b.lng}&time=${encodeURIComponent(isoT(date,m))}&arriveBy=${arrive}&numItineraries=6&searchWindow=${kind==='RAIL'?10800:kind==='METRO'||!kind?5400:43200}${kind?`&transitModes=${KQ[kind]}`:''}`;
   let last;for(const v of ['v5','v4','v1']){try{const r=await fetch(`https://api.transitous.org/api/${v}/plan?${q}`);if(!r.ok){last=new Error('HTTP '+r.status);continue}
-    const j=await r.json();const its=(j.itineraries||[]).filter(x=>(x.legs||[]).some(l=>l.mode&&l.mode!=='WALK'&&(!kind||kindOK(kind,l.mode))));
+    const j=await r.json();const its=(j.itineraries||[]).filter(x=>{const L=x.legs||[],T=L.filter(l=>l.mode&&l.mode!=='WALK');if(!T.length)return false;if(!kind)return true;
+      const wk=L.filter(l=>l.mode==='WALK').reduce((s,l)=>s+(+l.duration||((new Date(l.endTime)-new Date(l.startTime))/1000)||0),0)/60;
+      return T.every(l=>kindOK(kind,l.mode))&&wk<=WALKMAX[kind]});// 只算整段都搭這種交通工具、步行不太遠的
     return its.map(x=>{const T=x.legs.filter(l=>l.mode!=='WALK');const segs=[];let wk=0;const lab=l=>`${TMODE[l.mode]||'車'} ${l.routeShortName||l.routeLongName||l.headsign||''}`.trim();
       x.legs.forEach(l=>{if(l.mode==='WALK'){wk+=(+l.duration||((new Date(l.endTime)-new Date(l.startTime))/1000)||0)/60;return}
         const f=l.from||{};segs.push({k:l.mode,line:lab(l),fn:f.name||'',flat:f.lat,flng:f.lon??f.lng,s:twMin(l.startTime),e:twMin(l.endTime),wb:Math.round(wk)});wk=0});const walk=x.legs.filter(l=>l.mode==='WALK').reduce((s,l)=>s+(+l.duration||0),0);
@@ -677,7 +692,7 @@ async function tqFetch(a,b,date,m,arrive,kind){const q=`fromPlace=${a.lat},${a.l
         lines:T.map(l=>`${TMODE[l.mode]||'車'} ${l.routeShortName||l.routeLongName||l.headsign||''}`.trim()),from:(T[0].from&&T[0].from.name)||'',board:twMin(T[0].startTime)}})}
     catch(e){last=e}}throw last||new Error('查不到')}
 function tqGet(a,b,m,arrive){const kind=legKind(a),date=tqDate(),k=[a.lat,a.lng,b.lat,b.lng,date,Math.round(m),arrive,kind].join('|');
-  if(!TQ[k]&&kind==='AIRPLANE'&&gdist(a,b)<40000)TQ[k]={st:'ok',v:[]};// 太近不可能搭飛機
+  if(!TQ[k]&&kind&&noWay(a,b,kind))TQ[k]={st:'ok',v:[]};// 明顯不可能（不在捷運區、附近沒有機場／碼頭、太近）
   if(!TQ[k]){TQ[k]={st:'load'};tqFetch(a,b,date,m,arrive,kind).then(v=>{TQ[k]={st:'ok',v};render()}).catch(e=>{TQ[k]={st:'err',msg:String(e&&e.message||e)};render()})}return TQ[k]}
 const WK='日一二三四五六';
 function tqHTML(a,b,tL){TQT[a.id]=tL;
@@ -688,10 +703,10 @@ const sh=TQS[a.id]||0,arrive=!!b.at,base=(arrive?toMin(b.at):tL)+sh,R=tqGet(a,b,
   const wd=new Date(`${tqDate()}T12:00:00+08:00`).getUTCDay();
   let body;if(R.st==='load')body='<div class="hint">查詢班次中…</div>';
   else if(R.st==='err')body=`<div class="hint">目前連不到班次資料（${esc(R.msg)}），請改用下方 Google 地圖連結查詢。</div>`;
-  else if(!R.v.length)body=`<div class="tqnone"><b>無交通資訊</b><span>${sh?'這個時段':'這兩站之間'}找不到可搭的${{FERRY:'船班',AIRPLANE:'航班',RAIL:'火車班次'}[legKind(a)]||'大眾運輸班次'}，可改用其他交通方式，或試試「較早／較晚」、換日期。</span></div>`;
+  else if(!R.v.length)body=`<div class="tqnone"><b>無交通資訊</b><span>${sh?'這個時段':'這兩站之間'}找不到可搭的${{FERRY:'船班',AIRPLANE:'航班',RAIL:'火車班次',METRO:'捷運班次'}[legKind(a)]||'大眾運輸班次'}，可改用其他交通方式，或試試「較早／較晚」、換日期。</span></div>`;
   else body='<div class="tqlist">'+R.v.map((x,j)=>[x,j]).sort((p,q)=>(a.mode||day().mode)==='metro'?(q[0].mrt-p[0].mrt):0).map(([x,j])=>{const on=T.pick===`${x.s}|${x.e}|${x.lines.join('/')}`;const late=!arrive&&x.s<tL-1;
     return `<button type="button" class="tq${on?' on':''}" data-tq="${j}" aria-pressed="${on}"><b>${hhmm(x.s)} → ${hhmm(x.e)}</b><span>${dur((x.e-x.s)*60)}${x.tf?`・轉乘 ${x.tf} 次`:''}${x.walk?`・步行 ${x.walk} 分`:''}${late?'・<i>比預計早出發</i>':''}</span><span class="ln">${esc(x.lines.join(' → '))}${x.from?`・${esc(x.from)} 上車 ${hhmm(x.board)}`:''}</span></button>`}).join('')+'</div>';
-  return `<div class="full tqh"><b>${arrive?`${esc(b.at)} 前抵達的${{FERRY:'船班',AIRPLANE:'航班',RAIL:'火車班次'}[legKind(a)]||'班次'}`:`${hhmm(base)} 前後出發的${{FERRY:'船班',AIRPLANE:'航班',RAIL:'火車班次'}[legKind(a)]||'班次'}`}</b>
+  return `<div class="full tqh"><b>${arrive?`${esc(b.at)} 前抵達的${{FERRY:'船班',AIRPLANE:'航班',RAIL:'火車班次',METRO:'捷運班次'}[legKind(a)]||'班次'}`:`${hhmm(base)} 前後出發的${{FERRY:'船班',AIRPLANE:'航班',RAIL:'火車班次',METRO:'捷運班次'}[legKind(a)]||'班次'}`}</b>
    <span class="tqnav"><button class="chip" type="button" data-tqsh="-30">較早</button><button class="chip" type="button" data-tqsh="30">較晚</button>
    <label class="tqd">日期<input type="date" data-tqdate value="${tqDate()}"></label><span class="hint">（週${WK[wd]}班表）</span></span></div>
    <div class="full">${body}</div>`}
@@ -877,7 +892,7 @@ async function render(fit){syncCarry();
         if(L.r){const q=trStep(s,L.m,t,L.r.sec);t=q.t;tot+=q.sec;dist+=L.r.m;info=`${q.wait>=1?`<span class="wait">候車 ${dur(q.wait*60)}</span>`:''}${q.miss?`<span class="miss">趕不上 ${esc(s.tr.dep)} 這班（晚 ${dur(q.miss*60)}）</span>`:''}${PT(L.m)&&tqNone(s,st[i+1],tL)?`<span class="miss">無交通資訊</span><span>（暫估 ${dur(q.sec)}）</span>`:`<span class="r">${PT(L.m)&&!q.own?'約 ':''}${dur(q.sec)}</span>`}<span>${km(L.r.m)}</span>`}
         else if(L.err){bad++;info=`<span class="err">算不出路線（${esc(L.err)}）。如果要跨海，請改選「搭船」或「飛機」。</span><button class="chip" data-retry type="button">重試</button>`}
         else{pend++;info='<span>計算中…</span>'}
-        rows.push(`<li class="leg" data-leg="${i}"><span class="modes" role="group" aria-label="第 ${i+1} 段交通方式">${Object.entries(MODES).filter(([k])=>k!=='metro'||L.m==='metro'||mrtOK(s,st[i+1])).map(([k,v])=>`<button type="button" data-mode="${k}" aria-pressed="${L.m===k}"${k==='metro'&&!mrtOK(s,st[i+1])?' title="這兩站不在捷運地區"':''}>${v.n}</button>`).join('')}</span>${info}${PT(L.m)?trHTML(s,st[i+1],tL):''}</li>`)}});
+        rows.push(`<li class="leg" data-leg="${i}"><span class="modes" role="group" aria-label="第 ${i+1} 段交通方式">${Object.entries(MODES).filter(([k])=>k!=='metro'||L.m==='metro'||inMrt(s)||inMrt(st[i+1])).map(([k,v])=>`<button type="button" data-mode="${k}" aria-pressed="${L.m===k}"${k==='metro'&&!mrtOK(s,st[i+1])?' title="這兩站不在捷運地區"':''}>${v.n}</button>`).join('')}</span>${info}${PT(L.m)?trHTML(s,st[i+1],tL):''}</li>`)}});
     $('stops').innerHTML=rows.join('');
     $('sum').innerHTML=`出發 <b>${hhmm(toMin(d.start))}</b>・結束約 <b>${hhmm(t)}</b>・${st.length} 站・移動共 <b>${dur(tot||60)}</b>（${km(dist)}）${lates?`・<span style="color:var(--stamp)">${lates} 站趕不上指定時間</span>`:''}${pend?'・計算中…':''}${bad?`・<span style="color:var(--stamp)">${bad} 段算不出</span>`:''}`;
     setRoute(legs.filter(L=>L.r).map(L=>({type:'Feature',properties:{mode:L.m},geometry:{type:'LineString',coordinates:L.r.geo}})))};
